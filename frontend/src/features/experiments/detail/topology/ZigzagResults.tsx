@@ -113,8 +113,9 @@ function RepresentativeViewer({
           <>
             {view.data.simplices === null && (
               <Text size="xs" c="dimmed">
-                No representative is available at this step (a known limitation of the zigzag
-                representatives for intervals open at birth and closed at death).
+                No representative is stored at this step. Analyses computed before the zzrips
+                library could miss representatives of intervals open at birth and closed at death;
+                running the analysis again computes them.
               </Text>
             )}
             <PlotlyChart
