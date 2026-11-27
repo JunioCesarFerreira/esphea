@@ -13,26 +13,39 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 
+# A C++ compiler builds zzrips, the native zigzag library (backend/zzrips).
+FROM base AS toolchain
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends g++ \
+ && rm -rf /var/lib/apt/lists/*
+
 # Development image: all dependency groups, sources mounted at runtime.
-FROM base AS dev
+FROM toolchain AS dev
 COPY pyproject.toml uv.lock ./
+COPY zzrips ./zzrips
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project
 COPY . .
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen
 
-# Production image: runtime dependencies only, unprivileged user.
-FROM base AS runtime
+# Runtime environment, built with the compiler and copied into the production image.
+FROM toolchain AS build
 COPY pyproject.toml uv.lock ./
+COPY zzrips ./zzrips
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev
 COPY src ./src
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-editable
+
+# Production image: runtime dependencies only, unprivileged user.
+FROM base AS runtime
+COPY --from=build /opt/venv /opt/venv
+COPY src ./src
 COPY migrations ./migrations
 COPY alembic.ini ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-editable \
- && useradd --create-home --uid 10001 esphea \
+RUN useradd --create-home --uid 10001 esphea \
  && mkdir -p /data \
  && chown esphea:esphea /data
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

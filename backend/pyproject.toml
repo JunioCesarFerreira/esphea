@@ -12,7 +12,7 @@ dependencies = [
     "scipy>=1.14,<2",
     "ripser>=0.6.15,<0.7",
     "gudhi>=3.13,<3.14",
-    "dionysus>=2.2.3,<2.3",
+    "zzrips",
     "pyarrow>=21",
     "pydantic>=2.11,<3",
     "pydantic-settings>=2.10,<3",
@@ -27,6 +27,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "dionysus>=2.2.3,<2.3",  # oracle of the zigzag tests
     "pytest>=8.4",
     "hypothesis>=6.140",
     "httpx>=0.28,<1",
@@ -41,6 +42,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/esphea"]
 
+[tool.uv.sources]
+zzrips = { path = "zzrips" }
+
 [tool.uv]
 # Supply-chain hygiene: never resolve releases younger than this date. Bump
 # deliberately when upgrading dependencies.
@@ -49,7 +53,7 @@ exclude-newer = "2026-10-15T00:00:00Z"
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["src", "tests"]
+src = ["src", "tests", "zzrips/src", "zzrips/tests"]
 
 [tool.ruff.lint]
 select = [
@@ -64,6 +68,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["PLR0915", "PLR0917"]  # pytest injects fixtures positionally
+"zzrips/tests/**" = ["PLR0912", "PLR0915", "PLR0917"]
 "migrations/**" = ["N999"]
 
 [tool.mypy]
@@ -71,14 +76,14 @@ python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
-files = ["src", "tests"]
+files = ["src", "tests", "zzrips/src"]
 
 [[tool.mypy.overrides]]
 module = ["pymoo.*", "moocore.*", "pyarrow.*", "rq.*", "ripser.*", "gudhi.*", "scipy.*", "dionysus.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "zzrips/tests"]
 addopts = "-ra --strict-markers"
 markers = ["slow: long-running statistical/validation tests (deselect with -m 'not slow')"]
 filterwarnings = [
