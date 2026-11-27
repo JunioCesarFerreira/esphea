@@ -98,6 +98,9 @@ ZIGZAG_EVENT_SERIES = (
     "deaths",
 )
 
+MORPHISM_EVENT_SERIES = ("kernel", "kernel_parents", "kernel_survivors", "cokernel")
+"""Pointwise fields counted per generation: runs are compared by their totals."""
+
 
 @dataclass(frozen=True, slots=True)
 class EpsilonSuggestion:
@@ -774,8 +777,9 @@ class AnalysisService:
         else:
             runs = [self._topology_series(a, dimension) for a in group.completed]
         generations, n_runs, series = summarize_runs(runs)
+        events = {ZIGZAG_ANALYSIS: ZIGZAG_EVENT_SERIES, MORPHISM_ANALYSIS: MORPHISM_EVENT_SERIES}
         totals = {}
-        for name in ZIGZAG_EVENT_SERIES if group.kind == ZIGZAG_ANALYSIS else ():
+        for name in events.get(group.kind, ()):
             sums = [float(values[name].sum()) for _, values in runs]
             q1, median, q3 = np.percentile(sums, [25, 50, 75])
             totals[name] = Spread(q1=float(q1), median=float(median), q3=float(q3))

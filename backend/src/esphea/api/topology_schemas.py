@@ -464,7 +464,7 @@ class AnalysisGroupSummaryOut(BaseModel):
         description="Per generation; null where no run has a value (e.g. no previous generation)."
     )
     totals: dict[str, SpreadOut] = Field(
-        description="Spread of the per-run totals of the event series (zigzag only)."
+        description=("Spread of the per-run totals of the event series (zigzag and morphism only).")
     )
 
     @classmethod

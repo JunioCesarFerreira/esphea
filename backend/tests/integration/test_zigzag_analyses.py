@@ -386,6 +386,7 @@ def test_morphism_of_every_run(client: TestClient, experiment: dict[str, Any]) -
     grouped = client.get(f"{url}/analysis-groups/{group['key']}/summary", params=params).json()
     assert grouped["n_runs"] == [2] * (N_GEN + 1)
     assert "kernel" in grouped["series"]
+    assert set(grouped["totals"]) == {"kernel", "kernel_parents", "kernel_survivors", "cokernel"}
 
     # zigzag endpoints refuse a morphism analysis
     assert client.get(f"{analysis}/zigzag/bars").status_code == 409
