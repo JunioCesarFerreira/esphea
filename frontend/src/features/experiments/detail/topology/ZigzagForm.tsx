@@ -21,7 +21,12 @@ import {
   useCreateAnalysisBatch,
   useEpsilonSuggestion,
 } from "../../../../api/queries";
-import type { MiddleComplex, NormalizationKind, ZigzagAnalysisConfig } from "../../../../api/types";
+import type {
+  MiddleComplex,
+  MorphismAnalysisConfig,
+  NormalizationKind,
+  ZigzagAnalysisConfig,
+} from "../../../../api/types";
 import { formatNumber } from "../../../../lib/format";
 
 const MAX_SCALES = 5;
@@ -33,16 +38,34 @@ const MIDDLE_DESCRIPTIONS: Record<NewMiddleComplex, string> = {
     "Only the parents and the survivors: the offspring discarded at once are left out, and the features of the populations are followed across generations, whatever individuals carry them.",
 };
 
+const INTRODUCTIONS = {
+  zigzag: {
+    title: "Zigzag across generations",
+    text: "Follows components (niches) and loops of the population through P₀ → R₁ ← P₁ → R₂ ← … at fixed scales, and attributes every birth and death either to variation (offspring inserted) or to selection (individuals removed).",
+  },
+  morphism: {
+    title: "What selection keeps and what it throws away",
+    text: "Computes two zigzags at fixed scales, one through the parents and survivors Wₜ = VR(Pₜ₋₁ ∪ Pₜ) and one through every candidate Cₜ = VR(Rₜ), and the map H(Wₜ) → H(Cₜ) between them: the features the discarded offspring kill (kernel), those only they create (cokernel), and the barcode of what both share (image).",
+  },
+};
+
 interface ZigzagFormProps {
+  kind?: "zigzag" | "morphism";
   experimentId: string;
   runId: string;
   finishedRuns: number;
   onCreated: (analysisId: string) => void;
 }
 
-export function ZigzagForm({ experimentId, runId, finishedRuns, onCreated }: ZigzagFormProps) {
+export function ZigzagForm({
+  kind = "zigzag",
+  experimentId,
+  runId,
+  finishedRuns,
+  onCreated,
+}: ZigzagFormProps) {
   const [normalization, setNormalization] = useState<NormalizationKind>("none");
-  const [maxDimension, setMaxDimension] = useState("0");
+  const [maxDimension, setMaxDimension] = useState(kind === "morphism" ? "1" : "0");
   const [middle, setMiddle] = useState<NewMiddleComplex>("rips");
   const [representatives, setRepresentatives] = useState(10);
   const [scales, setScales] = useState<number[] | null>(null);
@@ -58,14 +81,17 @@ export function ZigzagForm({ experimentId, runId, finishedRuns, onCreated }: Zig
   const valid = epsilons.length > 0 && distinct && epsilons.every((e) => e > 0);
 
   const submit = () => {
-    const config: ZigzagAnalysisConfig = {
-      kind: "zigzag",
-      epsilons,
-      max_dimension: Number(maxDimension),
-      normalization,
-      middle,
-      representatives,
-    };
+    const config: ZigzagAnalysisConfig | MorphismAnalysisConfig =
+      kind === "morphism"
+        ? { kind, epsilons, max_dimension: Number(maxDimension), normalization }
+        : {
+            kind,
+            epsilons,
+            max_dimension: Number(maxDimension),
+            normalization,
+            middle,
+            representatives,
+          };
     const onError = (error: Error) =>
       notifications.show({
         color: "red",
@@ -89,11 +115,9 @@ export function ZigzagForm({ experimentId, runId, finishedRuns, onCreated }: Zig
     <Card withBorder padding="lg">
       <Stack gap="md">
         <div>
-          <Title order={4}>Zigzag across generations</Title>
+          <Title order={4}>{INTRODUCTIONS[kind].title}</Title>
           <Text size="sm" c="dimmed">
-            Follows components (niches) and loops of the population through P₀ → R₁ ← P₁ → R₂ ← … at
-            fixed scales, and attributes every birth and death either to variation (offspring
-            inserted) or to selection (individuals removed).
+            {INTRODUCTIONS[kind].text}
           </Text>
         </div>
         <Stack gap={6}>
@@ -145,7 +169,7 @@ export function ZigzagForm({ experimentId, runId, finishedRuns, onCreated }: Zig
                 : "Computing the scale of the population…"}
           </Text>
         </Stack>
-        <SimpleGrid cols={{ base: 1, sm: 3 }}>
+        <SimpleGrid cols={{ base: 1, sm: kind === "morphism" ? 2 : 3 }}>
           <Stack gap={4}>
             <Text size="sm" fw={500}>
               Homology
@@ -174,26 +198,30 @@ export function ZigzagForm({ experimentId, runId, finishedRuns, onCreated }: Zig
               { value: "ideal_nadir", label: "Fixed: ideal → 0, nadir → 1" },
             ]}
           />
-          <NumberInput
-            label="Representatives per dimension"
-            description="Longest bars whose cycles are kept"
-            min={0}
-            max={50}
-            value={representatives}
-            onChange={(v) => typeof v === "number" && setRepresentatives(v)}
-          />
+          {kind === "zigzag" && (
+            <NumberInput
+              label="Representatives per dimension"
+              description="Longest bars whose cycles are kept"
+              min={0}
+              max={50}
+              value={representatives}
+              onChange={(v) => typeof v === "number" && setRepresentatives(v)}
+            />
+          )}
         </SimpleGrid>
-        <Select
-          label="Complex at Rₜ (parents with their offspring)"
-          allowDeselect={false}
-          value={middle}
-          onChange={(v) => v && setMiddle(v as NewMiddleComplex)}
-          data={[
-            { value: "rips", label: "Vietoris–Rips of every candidate" },
-            { value: "union", label: "Union VR(Pₜ₋₁ ∪ Pₜ), without discarded offspring" },
-          ]}
-          description={MIDDLE_DESCRIPTIONS[middle]}
-        />
+        {kind === "zigzag" && (
+          <Select
+            label="Complex at Rₜ (parents with their offspring)"
+            allowDeselect={false}
+            value={middle}
+            onChange={(v) => v && setMiddle(v as NewMiddleComplex)}
+            data={[
+              { value: "rips", label: "Vietoris–Rips of every candidate" },
+              { value: "union", label: "Union VR(Pₜ₋₁ ∪ Pₜ), without discarded offspring" },
+            ]}
+            description={MIDDLE_DESCRIPTIONS[middle]}
+          />
+        )}
         <Switch
           label={`Analyse every finished run of the experiment (${finishedRuns}) as one batch`}
           description="Enables the across-run summary (median and quartiles per generation) and the comparison between experiments"
