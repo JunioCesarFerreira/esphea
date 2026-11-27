@@ -1,0 +1,86 @@
+"""Representatives are zigzag representatives, checked by linear algebra over Z/2."""
+
+import numpy as np
+import pytest
+from helpers import check_representative, evolutionary_lifespans, rips_simplices
+
+import zzrips
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_every_bar_gets_a_valid_representative(seed: int) -> None:
+    rng = np.random.default_rng(seed)
+    n = int(rng.integers(5, 28))
+    first, last, n_steps = evolutionary_lifespans(rng, n, int(rng.integers(1, 6)))
+    points = rng.random((n, 2))
+    max_dim = 1 + seed % 2
+    epsilon = float(rng.uniform(0.2, 0.5))
+    simplices = rips_simplices(points, first, last, epsilon, max_dim + 1)
+    barcode = zzrips.rips_zigzag(
+        points, first, last, epsilon, max_dim, n_steps=n_steps,
+        representatives=range(0),  # barcode first, then every bar explicitly
+    )
+    every = list(range(len(barcode)))
+    if not every:
+        return
+    full = zzrips.rips_zigzag(
+        points, first, last, epsilon, max_dim, n_steps=n_steps, representatives=every
+    )
+    assert sorted(full.representatives) == every
+    for i in every:
+        check_representative(
+            simplices,
+            n_steps,
+            int(full.dimension[i]),
+            int(full.birth[i]),
+            int(full.death[i]),
+            full.representatives[i],
+        )
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_tracking_a_few_bars_gives_valid_representatives(seed: int) -> None:
+    rng = np.random.default_rng(500 + seed)
+    first, last, n_steps = evolutionary_lifespans(rng, 30, 6)
+    points = rng.random((30, 2))
+    simplices = rips_simplices(points, first, last, 0.3, 2)
+    barcode = zzrips.rips_zigzag(points, first, last, 0.3, 1, n_steps=n_steps, representatives=2)
+    assert barcode.representatives
+    for i, segments in barcode.representatives.items():
+        check_representative(
+            simplices,
+            n_steps,
+            int(barcode.dimension[i]),
+            int(barcode.birth[i]),
+            int(barcode.death[i]),
+            segments,
+        )
+
+
+def test_longest_selection() -> None:
+    rng = np.random.default_rng(9)
+    first, last, n_steps = evolutionary_lifespans(rng, 60, 8)
+    barcode = zzrips.rips_zigzag(
+        rng.random((60, 2)), first, last, 0.2, 1, n_steps=n_steps,
+        representatives=3, min_representative_lifetime=2,
+    )
+    for dim in (0, 1):
+        chosen = [i for i in barcode.representatives if barcode.dimension[i] == dim]
+        lifetimes = barcode.lifetime[barcode.dimension == dim]
+        assert len(chosen) == min(3, int((lifetimes >= 2).sum()))
+        if chosen:
+            assert min(barcode.lifetime[chosen]) == sorted(lifetimes[lifetimes >= 2])[-len(chosen)]
+
+
+def test_explicit_zigzag_representatives() -> None:
+    loop = [(0,), (1,), (2,), (3,), (0, 1), (1, 2), (2, 3), (0, 3)]
+    simplices = [*loop, (0, 2), (0, 1, 2), (0, 2, 3)]
+    first = [0] * 8 + [1, 1, 3]
+    last = [4] * 8 + [3, 1, 3]
+    barcode = zzrips.zigzag(simplices, first, last, 1, representatives=10)
+    spans = [(s, a, b) for s, a, b in zip(simplices, first, last, strict=True)]
+    for i, segments in barcode.representatives.items():
+        check_representative(
+            spans, 5, int(barcode.dimension[i]), int(barcode.birth[i]), int(barcode.death[i]),
+            segments,
+        )
