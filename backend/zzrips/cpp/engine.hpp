@@ -591,7 +591,7 @@ class ZigzagEngine {
     snapshots_.n_simplices.push_back(static_cast<uint32_t>(col.e.size()));
     snapshots_.dim.push_back(col.dim);
     for (uint64_t key : col.e) {
-      const SimplexRecord& r = store_[key_slot(key)];
+      const SimplexRecord& r = store_[store_.slot_of(key)];
       snapshots_.vertices.insert(snapshots_.vertices.end(), r.v.begin(), r.v.begin() + r.dim + 1);
     }
     col.dirty = false;

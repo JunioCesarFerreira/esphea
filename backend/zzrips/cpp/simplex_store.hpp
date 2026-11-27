@@ -17,16 +17,21 @@ inline constexpr int64_t MAX_STEP = (int64_t{1} << 20) - 1;
 
 using Vertices = std::array<uint32_t, MAX_VERTICES>;
 
+inline constexpr uint64_t MAX_INSERTIONS = uint64_t{1} << 40;
+
 // A simplex's key orders the simplices by removal: the larger the key, the sooner the simplex
-// leaves (earlier last step, then higher dimension, then larger slot). The simplex removed next
-// always has the largest key of its dimension, which is what makes removals cheap.
-inline uint64_t make_key(int32_t last, int dim, uint32_t slot) {
+// leaves (earlier last step, then higher dimension). The simplex removed next always has the
+// largest key of its dimension, which is what makes removals cheap. Among simplices that leave
+// together, the one inserted later has the larger key: pivots then follow the insertion order, as
+// in ordinary persistence, which keeps reductions local (the reverse order is slower by orders of
+// magnitude on Rips zigzags).
+inline uint64_t make_key(int32_t last, int dim, uint64_t insertion) {
   return (static_cast<uint64_t>(MAX_STEP - last) << 43) | (static_cast<uint64_t>(dim) << 40) |
-         slot;
+         insertion;
 }
-inline uint32_t key_slot(uint64_t key) { return static_cast<uint32_t>(key & 0xffffffffULL); }
 
 struct SimplexRecord {
+  uint64_t key = 0;
   Vertices v{};
   int32_t last = -1;
   int8_t dim = -1;  // -1: free slot
@@ -62,6 +67,9 @@ class SimplexStore {
     std::copy(v, v + dim + 1, r.v.begin());
     r.dim = static_cast<int8_t>(dim);
     r.last = last;
+    if (insertions_ == MAX_INSERTIONS) throw std::length_error("too many insertions");
+    r.key = make_key(last, dim, insertions_++);
+    slot_of_.insert(r.key, slot);
     size_t i = hash(v, dim) & mask_;
     while (table_[i] != NONE) i = (i + 1) & mask_;
     table_[i] = slot;
@@ -87,18 +95,19 @@ class SimplexStore {
     }
     table_[i] = NONE;
     --size_;
+    slot_of_.erase(r.key);
     r.dim = -1;
     free_.push_back(slot);
   }
 
   [[nodiscard]] const SimplexRecord& operator[](uint32_t slot) const { return records_[slot]; }
-  [[nodiscard]] uint64_t key(uint32_t slot) const {
-    return make_key(records_[slot].last, records_[slot].dim, slot);
-  }
+  [[nodiscard]] uint64_t key(uint32_t slot) const { return records_[slot].key; }
+  // Slot of the live simplex with the given key.
+  [[nodiscard]] uint32_t slot_of(uint64_t key) const { return slot_of_.find(key); }
   [[nodiscard]] size_t size() const { return size_; }
   [[nodiscard]] size_t bytes() const {
     return records_.capacity() * sizeof(SimplexRecord) + table_.capacity() * sizeof(uint32_t) +
-           free_.capacity() * sizeof(uint32_t);
+           free_.capacity() * sizeof(uint32_t) + slot_of_.bytes();
   }
 
  private:
@@ -125,6 +134,8 @@ class SimplexStore {
     }
   }
 
+  uint64_t insertions_ = 0;
+  KeyMap slot_of_;  // key -> slot of the live simplices
   std::vector<SimplexRecord> records_;
   std::vector<uint32_t> free_;
   std::vector<uint32_t> table_;
