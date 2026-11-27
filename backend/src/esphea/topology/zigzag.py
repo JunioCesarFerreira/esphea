@@ -291,13 +291,15 @@ class ZigzagResult:
     representatives: dict[int, list[RepresentativeSegment]] = field(default_factory=dict)
 
 
-def _birth_cause(step: int) -> Cause:
+def birth_cause_of(step: int) -> Cause:
+    """Cause of a birth on ``step``: offspring inserted on ``R`` steps, removals on ``P`` steps."""
     if step == 0:
         return Cause.INITIAL
     return Cause.VARIATION if is_r_step(step) else Cause.SELECTION
 
 
-def _death_cause(step: int, n_steps: int) -> Cause:
+def death_cause_of(step: int, n_steps: int) -> Cause:
+    """Cause of a death entering ``step`` (``END`` for a bar alive at the end)."""
     if step >= n_steps:
         return Cause.END
     return Cause.VARIATION if is_r_step(step) else Cause.SELECTION
@@ -385,7 +387,7 @@ def compute_zigzag(
     for dimension, birth, death in zip(
         barcode.dimension.tolist(), barcode.birth.tolist(), barcode.death.tolist(), strict=True
     ):
-        birth_cause, death_cause = _birth_cause(birth), _death_cause(death, n_steps)
+        birth_cause, death_cause = birth_cause_of(birth), death_cause_of(death, n_steps)
         result.bars.append(
             ZigzagBar(
                 dimension=dimension,
