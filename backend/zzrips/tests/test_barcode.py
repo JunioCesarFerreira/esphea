@@ -7,6 +7,7 @@ import pytest
 
 import zzrips
 from helpers import as_counter, dionysus_bars, evolutionary_lifespans, rips_simplices
+from zzrips import _core
 
 
 def _case(seed: int, n_max: int = 30, dim: int | None = None):
@@ -66,6 +67,36 @@ def test_shortcuts_are_taken_and_change_nothing() -> None:
     assert fast.stats["certified"] > 0
     assert fast.stats["pairs"] > 0
     assert fast.stats["simplices"] < plain.stats["simplices"]
+
+
+def test_only_bars_alive_on_some_step_are_kept() -> None:
+    """Dense Rips zigzags create and kill many classes within one transition; the engine keeps
+    none of them (they once outnumbered the bars by orders of magnitude and filled the memory)."""
+    rng = np.random.default_rng(4)
+    first, last, n_steps = evolutionary_lifespans(rng, 300, 10)
+    points = rng.random((300, 3))
+    raw = _core.rips_zigzag(
+        points,
+        first.astype(np.int32),
+        last.astype(np.int32),
+        n_steps,
+        0.3,
+        2,
+        1 << 30,
+        [],
+        True,
+        None,
+    )
+    assert len(raw["birth"]) > 0
+    assert np.all(raw["birth"] < raw["death"])
+    events = raw["events"].reshape(-1, 3)
+    bars = len(raw["birth"])
+    assert np.all((events[:, 1:] >= 0) & (events[:, 1:] < bars))
+    # an event only involves bars born before it
+    assert np.all(raw["birth"][events[:, 1]] < events[:, 0])
+    assert np.all(raw["birth"][events[:, 2]] < events[:, 0])
+    barcode = zzrips.rips_zigzag(points, first, last, 0.3, 2, n_steps=n_steps)
+    assert len(barcode) == bars
 
 
 def test_repeated_simplices() -> None:

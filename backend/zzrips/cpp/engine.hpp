@@ -87,6 +87,8 @@ inline std::string mebibytes(uint64_t bytes) {
 }
 
 class ZigzagEngine {
+  static constexpr uint32_t PENDING = NONE - 1;  // bar born in the current transition
+
  public:
   // Bars are reported in dimensions 0..max_dim; simplices up to max_dim + 1 are accepted.
   ZigzagEngine(int max_dim, uint64_t max_bytes) : max_dim_(max_dim), top_dim_(max_dim + 1),
@@ -101,10 +103,11 @@ class ZigzagEngine {
   // (step, receiver, giver) triples: at `step` the cycle of bar `receiver` received the cycle of
   // bar `giver`, a change of basis compatible with the right filtration that changes the class of
   // the receiver. Representatives that follow the bars (see the Python package) rewrite the history
-  // of the receiver with that of the giver.
+  // of the receiver with that of the giver on the steps before `step` where both are alive, so only
+  // the events between bars born before `step` are recorded.
   [[nodiscard]] std::vector<int32_t>& events() { return events_; }
 
-  // Bars whose cycles are recorded (ids are the creation order of the bars, as in bars()).
+  // Bars whose cycles are recorded (ids as in bars()).
   void track(std::vector<int64_t> ids) {
     std::sort(ids.begin(), ids.end());
     ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
@@ -185,7 +188,7 @@ class ZigzagEngine {
       const uint32_t z = alloc(dim, Kind::Cycle);
       set_entries(z, w_);
       cols_[z].order = ++top_;
-      if (dim <= max_dim_) new_bar(dim, step, z);
+      if (dim <= max_dim_) new_bar(z);
       settle_cycle_space(dim, z);
     }
     if ((++ops_ & 0xffff) == 0) check_budget();
@@ -229,8 +232,22 @@ class ZigzagEngine {
     }
   }
 
-  // End of the transition into `step`: snapshots of the tracked cycles, memory check.
+  // End of the transition into `step`: the bars born in it that are still alive get their ids,
+  // snapshots of the tracked cycles, memory check.
   void end_step(int32_t step) {
+    for (uint32_t c : born_) {
+      if (cols_[c].bar != PENDING) continue;  // died in the step, or already numbered
+      const auto id = static_cast<uint32_t>(bars_.size());
+      if (id == PENDING) throw std::length_error("too many bars");
+      bars_.push_back({cols_[c].dim, step, -1});
+      bar_col_.push_back(c);
+      cols_[c].bar = id;
+      if (std::binary_search(tracked_.begin(), tracked_.end(), static_cast<int64_t>(id))) {
+        tracked_alive_.push_back(id);
+        cols_[c].dirty = true;
+      }
+    }
+    born_.clear();
     size_t kept = 0;
     for (uint32_t id : tracked_alive_) {
       const uint32_t c = bar_col_[id];
@@ -247,6 +264,10 @@ class ZigzagEngine {
       if (b.death < 0) b.death = n_steps;
   }
 
+  // The bars alive on at least one step, numbered in the order of their births. A bar born and
+  // killed within one transition is alive on no step: it is never numbered nor stored, which keeps
+  // the memory proportional to the live complex (such bars outnumber the others by orders of
+  // magnitude in dense Rips zigzags).
   [[nodiscard]] const std::vector<Bar>& bars() const { return bars_; }
   [[nodiscard]] const EngineStats& stats() const { return stats_; }
   [[nodiscard]] Snapshots& snapshots() { return snapshots_; }
@@ -254,7 +275,8 @@ class ZigzagEngine {
   [[nodiscard]] uint64_t bytes() const {
     uint64_t total = entry_capacity_ * sizeof(uint64_t) + cols_.capacity() * sizeof(Column) +
                      store_.bytes() + external_bytes_ + bars_.capacity() * sizeof(Bar) +
-                     bar_col_.capacity() * sizeof(uint32_t) + store_.size() * sizeof(uint32_t) +
+                     (bar_col_.capacity() + born_.capacity()) * sizeof(uint32_t) +
+                     store_.size() * sizeof(uint32_t) +
                      (bd_.capacity() + tmp_.capacity() + w_.capacity() + scratch_.capacity()) *
                          sizeof(uint64_t) +
                      snapshots_.vertices.capacity() * sizeof(uint32_t) +
@@ -279,7 +301,8 @@ class ZigzagEngine {
     std::vector<uint64_t> e;  // keys in increasing order; the lowest entry is the last one
     int64_t order = 0;        // Cycle columns
     uint32_t partner = NONE;  // Boundary: its chain; Chain: its boundary
-    uint32_t bar = NONE;      // Cycle columns of a reported dimension
+    uint32_t bar = NONE;      // Cycle columns of a reported dimension: id, or PENDING in its birth
+                              // transition
     uint64_t filed = 0;        // Chain columns: the lowest entry they are filed under
     uint32_t prev = NONE;      // Chain columns filed under the same lowest entry
     uint32_t next = NONE;
@@ -548,7 +571,7 @@ class ZigzagEngine {
       cols_[b0].kind = Kind::Cycle;
       cols_[b0].partner = NONE;
       cols_[b0].order = --bottom_;
-      new_bar(dim - 1, step, b0);
+      new_bar(b0);
       for (uint32_t b : moved_) settle_cycle_space(dim - 1, b);
     } else {
       throw std::logic_error("zzrips: a removed simplex is in no column");
@@ -557,31 +580,28 @@ class ZigzagEngine {
     ++stats_.removed;
   }
 
-  // The cycle of a reported bar received the cycle of another (of lower order) at `step`.
+  // The cycle of a reported bar received the cycle of another (of lower order) at `step`. Bars born
+  // at `step` have no id yet and need no event (see events()).
   void record_event(int32_t step, uint32_t receiver, uint32_t giver) {
-    if (cols_[receiver].bar == NONE || cols_[giver].bar == NONE) return;
+    const uint32_t r = cols_[receiver].bar, g = cols_[giver].bar;
+    if (r == NONE || r == PENDING || g == NONE || g == PENDING) return;
     events_.push_back(step);
     events_.push_back(static_cast<int32_t>(cols_[receiver].bar));
     events_.push_back(static_cast<int32_t>(cols_[giver].bar));
   }
 
-  void new_bar(int dim, int32_t step, uint32_t c) {
-    const auto id = static_cast<uint32_t>(bars_.size());
-    bars_.push_back({dim, step, -1});
-    bar_col_.push_back(c);
-    cols_[c].bar = id;
-    if (std::binary_search(tracked_.begin(), tracked_.end(), static_cast<int64_t>(id))) {
-      tracked_alive_.push_back(id);
-      cols_[c].dirty = true;
-    }
+  // A bar is born in the current transition; it is numbered at the end of it (see bars()).
+  void new_bar(uint32_t c) {
+    cols_[c].bar = PENDING;
+    born_.push_back(c);
   }
 
   void end_bar(uint32_t c, int32_t step) {
     const uint32_t id = cols_[c].bar;
-    if (id == NONE) return;
+    cols_[c].bar = NONE;
+    if (id == NONE || id == PENDING) return;
     bars_[id].death = step;
     bar_col_[id] = NONE;
-    cols_[c].bar = NONE;
   }
 
   void snapshot(uint32_t id, int32_t step, uint32_t c) {
@@ -618,6 +638,7 @@ class ZigzagEngine {
 
   std::vector<Bar> bars_;
   std::vector<uint32_t> bar_col_;
+  std::vector<uint32_t> born_;  // columns of the bars born in the current transition
   std::vector<int64_t> tracked_;
   std::vector<uint32_t> tracked_alive_;
   Snapshots snapshots_;
