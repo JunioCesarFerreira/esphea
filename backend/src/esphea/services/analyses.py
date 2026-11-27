@@ -35,13 +35,20 @@ from esphea.topology.clouds import (
     build_normalizer,
 )
 from esphea.topology.config import (
+    MORPHISM_ANALYSIS,
     TOPOLOGY_ANALYSIS,
     ZIGZAG_ANALYSIS,
-    TopologyAnalysisConfig,
-    ZigzagAnalysisConfig,
+    AnalysisConfigModel,
     parse_analysis_config,
 )
 from esphea.topology.distances import diameter, nearest_neighbour_distances
+from esphea.topology.morphism import (
+    POINTWISE_FIELDS,
+    Module,
+    MorphismSummary,
+    summarize_morphism,
+)
+from esphea.topology.morphism_storage import MorphismResultReader
 from esphea.topology.runners import AnalysisContext, AnalysisRunner, default_runners
 from esphea.topology.storage import TopologyResultReader, analysis_directory
 from esphea.topology.trackers import (
@@ -60,8 +67,6 @@ from esphea.topology.zigzag import (
 from esphea.topology.zigzag_storage import ZigzagResultReader
 
 logger = logging.getLogger(__name__)
-
-type AnalysisConfigModel = TopologyAnalysisConfig | ZigzagAnalysisConfig
 
 SUGGESTION_SAMPLE_GENERATIONS = 50
 ZIGZAG_SCALE_FACTORS = (1.0, 1.5, 2.0)
@@ -124,6 +129,16 @@ class Quartiles:
     q1: FloatArray
     median: FloatArray
     q3: FloatArray
+
+
+@dataclass(frozen=True, slots=True)
+class MorphismBatchSummary:
+    """Across-run quartiles of the pointwise fields, and every run's summary."""
+
+    generations: list[int]
+    n_runs: int
+    series: dict[str, Quartiles]
+    runs: list[tuple[int, MorphismSummary]]  # (run index, summary)
 
 
 @dataclass(frozen=True, slots=True)
@@ -419,6 +434,59 @@ class AnalysisService:
         except FileNotFoundError:
             raise NotFoundError("the analysis results are missing") from None
 
+    def morphism_results(self, analysis_id: uuid.UUID) -> MorphismResultReader:
+        try:
+            return MorphismResultReader(self._directory(self.get(analysis_id), MORPHISM_ANALYSIS))
+        except FileNotFoundError:
+            raise NotFoundError("the analysis results are missing") from None
+
+    @staticmethod
+    def _morphism_summary(
+        reader: MorphismResultReader, epsilon_index: int, dimension: int, long_lifetime: int
+    ) -> MorphismSummary:
+        try:
+            bars = {m: reader.bars(epsilon_index, m, dimension) for m in Module}
+            pointwise = reader.pointwise(epsilon_index, dimension)
+        except KeyError as exc:
+            raise NotFoundError(str(exc.args[0])) from None
+        return summarize_morphism(bars, pointwise, long_lifetime)
+
+    def morphism_summary(
+        self, analysis_id: uuid.UUID, epsilon_index: int, dimension: int, long_lifetime: int
+    ) -> MorphismSummary:
+        reader = self.morphism_results(analysis_id)
+        return self._morphism_summary(reader, epsilon_index, dimension, long_lifetime)
+
+    def morphism_batch_summary(
+        self, batch_id: uuid.UUID, epsilon_index: int, dimension: int, long_lifetime: int
+    ) -> MorphismBatchSummary:
+        """Quartiles across runs per generation, cut to the shortest run, and run summaries."""
+        analyses = [
+            a
+            for a in self._analyses.list_batch(batch_id)
+            if a.kind == MORPHISM_ANALYSIS and a.status == RunStatus.COMPLETED
+        ]
+        if not analyses:
+            raise NotFoundError(f"no completed morphism analysis in batch {batch_id}")
+        analyses.sort(key=lambda a: a.run.index)
+        runs = []
+        series: dict[str, list[np.ndarray]] = {name: [] for name in POINTWISE_FIELDS}
+        for analysis in analyses:
+            reader = self.morphism_results(analysis.id)
+            summary = self._morphism_summary(reader, epsilon_index, dimension, long_lifetime)
+            runs.append((analysis.run.index, summary))
+            for name, field_values in reader.pointwise(epsilon_index, dimension).items():
+                series[name].append(field_values)
+        length = min(len(run_values) for run_values in series["kernel"])
+        quartiles = {}
+        for name, runs_values in series.items():
+            stacked = np.vstack([v[:length] for v in runs_values]).astype(np.float64)
+            q1, median, q3 = np.percentile(stacked, [25, 50, 75], axis=0)
+            quartiles[name] = Quartiles(q1=q1, median=median, q3=q3)
+        return MorphismBatchSummary(
+            generations=list(range(length)), n_runs=len(analyses), series=quartiles, runs=runs
+        )
+
     def zigzag_representative(
         self, analysis_id: uuid.UUID, epsilon_index: int, bar: int, step: int
     ) -> RepresentativeView:
@@ -637,6 +705,18 @@ class AnalysisService:
         series["deaths"] = series["deaths_variation"] + series["deaths_selection"]
         return list(range(reader.n_generations + 1)), series
 
+    def _morphism_series(
+        self, analysis: AnalysisRow, epsilon_index: int, dimension: int
+    ) -> RunSeries:
+        reader = self.morphism_results(analysis.id)
+        try:
+            pointwise = reader.pointwise(epsilon_index, dimension)
+        except KeyError as exc:
+            raise NotFoundError(str(exc.args[0])) from None
+        return list(range(reader.n_generations + 1)), {
+            name: values.astype(np.float64) for name, values in pointwise.items()
+        }
+
     def _topology_series(self, analysis: AnalysisRow, dimension: int) -> RunSeries:
         reader = self.results(analysis.id)
         if dimension > reader.max_dimension:
@@ -689,6 +769,8 @@ class AnalysisService:
             raise ConflictError("no analysis of this group has completed yet")
         if group.kind == ZIGZAG_ANALYSIS:
             runs = [self._zigzag_series(a, epsilon_index, dimension) for a in group.completed]
+        elif group.kind == MORPHISM_ANALYSIS:
+            runs = [self._morphism_series(a, epsilon_index, dimension) for a in group.completed]
         else:
             runs = [self._topology_series(a, dimension) for a in group.completed]
         generations, n_runs, series = summarize_runs(runs)

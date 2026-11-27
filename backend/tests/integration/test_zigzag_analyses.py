@@ -334,3 +334,67 @@ def test_suggested_scales(client: TestClient, experiment: dict[str, Any]) -> Non
     assert len(scales) == 3
     # based on the population's spacing, wider than the parent-offspring spacing of R_t
     assert scales[0] > suggestion["median_nearest_neighbour"]
+
+
+MORPHISM = {"kind": "morphism", "epsilons": [0.3, 0.15], "max_dimension": 1}
+
+
+def test_morphism_of_every_run(client: TestClient, experiment: dict[str, Any]) -> None:
+    url = f"/api/experiments/{experiment['id']}"
+    created = client.post(f"{url}/analyses", json=MORPHISM).json()
+    assert len(created) == 2
+    assert {a["status"] for a in created} == {"completed"}
+    analysis = f"/api/analyses/{created[0]['id']}"
+    params = {"epsilon_index": 1, "dimension": 0}
+
+    pointwise = client.get(f"{analysis}/morphism/pointwise", params=params).json()
+    assert pointwise["epsilon"] == 0.3
+    assert pointwise["generation"] == list(range(N_GEN + 1))
+    for t in range(1, N_GEN + 1):
+        assert pointwise["rank"][t] + pointwise["kernel"][t] == pointwise["betti_w"][t]
+        assert pointwise["rank"][t] + pointwise["cokernel"][t] == pointwise["betti_c"][t]
+
+    bars = {
+        module: client.get(f"{analysis}/morphism/bars", params={**params, "module": module}).json()
+        for module in ("union", "image", "rips")
+    }
+    assert bars["rips"]["n_steps"] == 2 * N_GEN + 1
+    # the image is the rips barcode without the bars of the cokernel
+    assert len(bars["rips"]["bar"]) - len(bars["image"]["bar"]) == sum(pointwise["cokernel"])
+    listed = client.get(f"/api/runs/{experiment['runs'][0]['id']}/analyses").json()
+    assert [a["kind"] for a in listed] == ["morphism"]
+    long_only = client.get(
+        f"{analysis}/morphism/bars", params={**params, "module": "union", "min_lifetime": 3}
+    ).json()
+    assert all(d - b >= 3 for b, d in zip(long_only["birth"], long_only["death"], strict=True))
+    assert set(long_only["birth_cause"]) <= {"initial", "variation", "selection"}
+
+    summary = client.get(f"{analysis}/morphism/summary", params=params).json()
+    assert summary["modules"]["union"]["n_bars"] == len(bars["union"]["bar"])
+    assert summary["mean_kernel"] == pytest.approx(sum(pointwise["kernel"]) / N_GEN)
+
+    batch = client.get(
+        f"/api/analysis-batches/{created[0]['batch_id']}/morphism-summary", params=params
+    ).json()
+    assert batch["n_runs"] == 2
+    assert [run["run_index"] for run in batch["runs"]] == [0, 1]
+    assert set(batch["series"]) >= {"kernel", "cokernel", "rank", "betti_w", "betti_c"}
+    assert len(batch["series"]["kernel"]["median"]) == N_GEN + 1
+
+    [group] = client.get(f"{url}/analysis-groups").json()
+    assert group["kind"] == "morphism"
+    grouped = client.get(f"{url}/analysis-groups/{group['key']}/summary", params=params).json()
+    assert grouped["n_runs"] == [2] * (N_GEN + 1)
+    assert "kernel" in grouped["series"]
+
+    # zigzag endpoints refuse a morphism analysis
+    assert client.get(f"{analysis}/zigzag/bars").status_code == 409
+
+
+def test_invalid_morphism_configuration(client: TestClient, experiment: dict[str, Any]) -> None:
+    run_id = experiment["runs"][0]["id"]
+    response = client.post(
+        f"/api/runs/{run_id}/analyses", json={**MORPHISM, "normalization": "min_max"}
+    )
+    assert response.status_code == 422
+    assert "inclusions" in response.text
