@@ -28,7 +28,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from zzrips import _core
-from zzrips._representatives import Segment, histories, needed_bars, rewrite
+from zzrips._representatives import Segment, histories, plan, rewrite
 
 __all__ = [
     "DEFAULT_MAX_BYTES",
@@ -235,10 +235,10 @@ def _barcode(
         return barcode
     ids = [int(barcode._ids[i]) for i in chosen]
     birth, death = raw["birth"], raw["death"]
-    until = needed_bars(raw["events"], ids, birth)
+    until, rewrites = plan(raw["events"], ids, birth)
     second = run(sorted(until), False)
     history = histories(until, death, second)
-    rewrite(history, raw["events"], until, birth)
+    rewrite(history, rewrites)
     out = {
         index: [_representative(segment) for segment in history[bar]]
         for index, bar in zip(chosen, ids, strict=True)

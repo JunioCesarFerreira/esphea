@@ -24,22 +24,29 @@ Cycle = frozenset[Simplex]
 Segment = tuple[int, int, Cycle]  # steps start..end (inclusive)
 
 
-def needed_bars(
+def plan(
     events: NDArray[np.int32], tracked: Iterable[int], birth: NDArray[np.int32]
-) -> dict[int, int]:
-    """Bars whose cycles are needed, with the last step at which they are.
+) -> tuple[dict[int, int], list[tuple[int, int, int, int]]]:
+    """The rewrites needed for the representatives of the tracked bars.
 
-    Walks the events backwards: an event at step ``k`` rewrites the receiver on the steps
-    ``max(births)..k - 1``; where the receiver is needed there, so is the giver (as it was at
-    ``k``, which only depends on earlier events).
+    An event at step ``k`` rewrites the receiver on the steps ``max(births) .. k - 1`` with the
+    giver as it was at ``k``, which only depends on earlier events. Walking the events backwards,
+    an event is needed where its receiver is needed (by the tracked bars, or by a later rewrite
+    that takes the receiver as giver); its giver is then needed on the same steps.
+
+    Returns the last step at which each bar's cycles are needed, and the needed rewrites
+    ``(receiver, giver, lo, hi)`` in chronological order.
     """
     until = {int(b): np.iinfo(np.int32).max for b in tracked}
+    rewrites: list[tuple[int, int, int, int]] = []
     for k, receiver, giver in events.reshape(-1, 3)[::-1].tolist():
-        need = until.get(receiver, -1)
         lo = max(int(birth[receiver]), int(birth[giver]))
-        if need >= lo:
-            until[giver] = max(until.get(giver, -1), min(k - 1, need))
-    return until
+        hi = min(k - 1, until.get(receiver, -1))
+        if lo <= hi:
+            until[giver] = max(until.get(giver, -1), hi)
+            rewrites.append((receiver, giver, lo, hi))
+    rewrites.reverse()
+    return until, rewrites
 
 
 def histories(
@@ -116,15 +123,7 @@ def _add_range(target: list[Segment], giver: list[Segment], lo: int, hi: int) ->
     return _merge(out)
 
 
-def rewrite(
-    history: dict[int, list[Segment]],
-    events: NDArray[np.int32],
-    until: dict[int, int],
-    birth: NDArray[np.int32],
-) -> None:
-    """Applies the events, in order, to the histories of the bars that need them."""
-    for k, receiver, giver in events.reshape(-1, 3).tolist():
-        lo = max(int(birth[receiver]), int(birth[giver]))
-        hi = min(k - 1, until.get(receiver, -1))
-        if lo <= hi:
-            history[receiver] = _add_range(history[receiver], history[giver], lo, hi)
+def rewrite(history: dict[int, list[Segment]], rewrites: list[tuple[int, int, int, int]]) -> None:
+    """Applies the rewrites (see ``plan``), in order, to the histories."""
+    for receiver, giver, lo, hi in rewrites:
+        history[receiver] = _add_range(history[receiver], history[giver], lo, hi)

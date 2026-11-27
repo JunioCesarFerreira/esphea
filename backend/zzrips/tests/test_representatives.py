@@ -99,3 +99,40 @@ def test_explicit_zigzag_representatives() -> None:
             int(barcode.death[i]),
             segments,
         )
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_few_tracked_bars_among_many_basis_changes(seed: int) -> None:
+    """Regression: a rewrite whose giver is only needed up to an earlier step must not be
+    applied beyond it (tracking few bars among many, so that needs are partial)."""
+    rng = np.random.default_rng(900 + seed)
+    first, last, n_steps = evolutionary_lifespans(rng, 220, 14)
+    points = rng.random((220, 3))
+    epsilon = 0.28
+    simplices = rips_simplices(points, first, last, epsilon, 2)
+    barcode = zzrips.rips_zigzag(
+        points, first, last, epsilon, 1, n_steps=n_steps, representatives=1
+    )
+    assert barcode.stats["column_additions"] > 0
+    for i, segments in barcode.representatives.items():
+        check_representative(
+            simplices,
+            n_steps,
+            int(barcode.dimension[i]),
+            int(barcode.birth[i]),
+            int(barcode.death[i]),
+            segments,
+        )
+
+
+def test_rewrite_plan_keeps_only_the_needed_rewrites() -> None:
+    """Bar 0 is tracked and receives bar 1 at step 5; bar 1 receives bar 2 later, at step 8.
+    Bar 0 takes bar 1 as it was at step 5, so the later rewrite (and bar 2) is not needed,
+    although bar 1 is needed on steps that the later rewrite covers."""
+    from zzrips._representatives import plan  # noqa: PLC0415
+
+    events = np.array([5, 0, 1, 8, 1, 2], dtype=np.int32)
+    until, rewrites = plan(events, [0], np.zeros(3, dtype=np.int32))
+    assert rewrites == [(0, 1, 0, 4)]
+    assert until[1] == 4
+    assert 2 not in until
