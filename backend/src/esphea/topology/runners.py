@@ -11,18 +11,22 @@ from esphea.topology.analysis import TopologyAnalyzer
 from esphea.topology.clouds import PointCloudKind, build_normalizer
 from esphea.topology.config import (
     MAX_POINTS,
+    MORPHISM_ANALYSIS,
     TOPOLOGY_ANALYSIS,
     ZIGZAG_ANALYSIS,
+    AnalysisConfigModel,
+    MorphismAnalysisConfig,
     TopologyAnalysisConfig,
     ZigzagAnalysisConfig,
 )
 from esphea.topology.distances import BottleneckDistance, WassersteinDistance
+from esphea.topology.morphism_analysis import MorphismAnalyzer
+from esphea.topology.morphism_storage import MorphismResultWriter
 from esphea.topology.persistence import VietorisRips
 from esphea.topology.storage import TopologyResultWriter
 from esphea.topology.zigzag_analysis import ZigzagAnalyzer
 from esphea.topology.zigzag_storage import ZigzagResultWriter
 
-type AnalysisConfigModel = TopologyAnalysisConfig | ZigzagAnalysisConfig
 type Progress = Callable[[int, int], None]
 
 
@@ -96,19 +100,22 @@ class TopologyRunner(AnalysisRunner):
         analyzer.analyze(context.snapshots, writer, progress=progress, should_stop=should_stop)
 
 
+def _check_zigzag_snapshots(snapshots: SnapshotReader) -> None:
+    if not snapshots.has_individual_ids:
+        raise ValueError(
+            "this run was stored without individual identities; run it again to analyse it"
+        )
+    generations = snapshots.generations()
+    if generations != list(range(len(generations))):
+        raise ValueError("the zigzag needs every generation stored (snapshot every 1)")
+
+
 class ZigzagRunner(AnalysisRunner):
     kind = ZIGZAG_ANALYSIS
 
     def validate(self, config: AnalysisConfigModel, context: AnalysisContext) -> None:
         assert isinstance(config, ZigzagAnalysisConfig)
-        snapshots = context.snapshots
-        if not snapshots.has_individual_ids:
-            raise ValueError(
-                "this run was stored without individual identities; run it again to analyse it"
-            )
-        generations = snapshots.generations()
-        if generations != list(range(len(generations))):
-            raise ValueError("the zigzag needs every generation stored (snapshot every 1)")
+        _check_zigzag_snapshots(context.snapshots)
         # no point limit: the zigzag streams its complexes under a memory budget
         build_normalizer(config.normalization, context.problem)
 
@@ -134,6 +141,33 @@ class ZigzagRunner(AnalysisRunner):
         analyzer.analyze(context.snapshots, writer, progress=progress, should_stop=should_stop)
 
 
+class MorphismRunner(AnalysisRunner):
+    kind = MORPHISM_ANALYSIS
+
+    def validate(self, config: AnalysisConfigModel, context: AnalysisContext) -> None:
+        assert isinstance(config, MorphismAnalysisConfig)
+        _check_zigzag_snapshots(context.snapshots)
+        build_normalizer(config.normalization, context.problem)
+
+    def run(
+        self,
+        config: AnalysisConfigModel,
+        context: AnalysisContext,
+        output: Path,
+        *,
+        progress: Progress,
+        should_stop: Callable[[], bool],
+    ) -> None:
+        assert isinstance(config, MorphismAnalysisConfig)
+        analyzer = MorphismAnalyzer(
+            config, normalizer=build_normalizer(config.normalization, context.problem)
+        )
+        writer = MorphismResultWriter(
+            output, epsilons=config.epsilons, max_dimension=config.max_dimension
+        )
+        analyzer.analyze(context.snapshots, writer, progress=progress, should_stop=should_stop)
+
+
 def default_runners() -> dict[str, AnalysisRunner]:
-    runners: list[AnalysisRunner] = [TopologyRunner(), ZigzagRunner()]
+    runners: list[AnalysisRunner] = [TopologyRunner(), ZigzagRunner(), MorphismRunner()]
     return {runner.kind: runner for runner in runners}

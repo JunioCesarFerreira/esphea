@@ -17,6 +17,7 @@ from esphea.topology.zigzag import MiddleComplex
 
 TOPOLOGY_ANALYSIS = "topology"
 ZIGZAG_ANALYSIS = "zigzag"
+MORPHISM_ANALYSIS = "morphism"
 MAX_POINTS = 2000
 """Largest point cloud accepted for Vietoris-Rips (cost grows quickly with size)."""
 MAX_EPSILONS = 5
@@ -107,17 +108,56 @@ class ZigzagAnalysisConfig(BaseModel):
         return self
 
 
+class MorphismAnalysisConfig(BaseModel):
+    """The morphism from the union zigzag to the zigzag of every candidate.
+
+    Both zigzags share ``VR(P_t)``; at ``R_t`` the union complex ``VR(P_{t-1} + P_t)`` is
+    included in ``VR(R_t)``. The analysis keeps the barcodes of the two zigzags and of the
+    image of the morphism, and its kernel and cokernel at every generation.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal["morphism"] = "morphism"
+    epsilons: tuple[float, ...] = Field(
+        min_length=1,
+        max_length=MAX_EPSILONS,
+        description="Fixed scales (edge lengths); one set of barcodes per scale.",
+    )
+    max_dimension: int = Field(default=1, ge=0, le=2, description="Highest homology dimension.")
+    normalization: NormalizationKind = Field(
+        default=NormalizationKind.NONE,
+        description=(
+            "'none' or 'ideal_nadir' (a per-generation scaling would break the inclusions)."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if any(eps <= 0 for eps in self.epsilons):
+            raise ValueError("every epsilon must be positive")
+        if len(set(self.epsilons)) != len(self.epsilons):
+            raise ValueError("epsilons must be distinct")
+        if self.normalization == NormalizationKind.MIN_MAX:
+            raise ValueError(
+                "per-generation min-max normalisation breaks the zigzag inclusions; "
+                "use 'none' or 'ideal_nadir'"
+            )
+        object.__setattr__(self, "epsilons", tuple(sorted(self.epsilons)))
+        return self
+
+
+type AnalysisConfigModel = TopologyAnalysisConfig | ZigzagAnalysisConfig | MorphismAnalysisConfig
 AnalysisConfig = Annotated[
-    TopologyAnalysisConfig | ZigzagAnalysisConfig, Field(discriminator="kind")
+    TopologyAnalysisConfig | ZigzagAnalysisConfig | MorphismAnalysisConfig,
+    Field(discriminator="kind"),
 ]
-_ANALYSIS_CONFIG: TypeAdapter[TopologyAnalysisConfig | ZigzagAnalysisConfig] = TypeAdapter(
-    AnalysisConfig
-)
+_ANALYSIS_CONFIG: TypeAdapter[
+    TopologyAnalysisConfig | ZigzagAnalysisConfig | MorphismAnalysisConfig
+] = TypeAdapter(AnalysisConfig)
 
 
-def parse_analysis_config(
-    kind: str, data: dict[str, Any]
-) -> TopologyAnalysisConfig | ZigzagAnalysisConfig:
+def parse_analysis_config(kind: str, data: dict[str, Any]) -> AnalysisConfigModel:
     """Rebuild a stored configuration (rows keep ``kind`` in their own column).
 
     Retired settings are accepted here, so that the analyses stored with them still load.
