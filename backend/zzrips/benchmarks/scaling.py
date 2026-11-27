@@ -71,7 +71,11 @@ def main() -> None:
                 start = time.perf_counter()
                 try:
                     barcode = zzrips.rips_zigzag(
-                        points, first, last, scale * spacing, args.dimension,
+                        points,
+                        first,
+                        last,
+                        scale * spacing,
+                        args.dimension,
                         max_bytes=int(args.max_gib * (1 << 30)),
                     )
                 except zzrips.MemoryBudgetExceededError:
