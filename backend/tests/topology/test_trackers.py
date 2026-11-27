@@ -16,8 +16,6 @@ from esphea.topology.trackers import (
 )
 from esphea.topology.zigzag import MiddleComplex, ZigzagSequence, compute_zigzag
 
-BUDGET = 1_000_000
-
 
 def on_a_line(
     xs: list[float], first: list[int], last: list[int], generations: int
@@ -33,7 +31,7 @@ def as_set(bars: np.ndarray) -> list[tuple[int, int]]:
 def zigzag_h0(
     sequence: ZigzagSequence, epsilon: float, middle: MiddleComplex = MiddleComplex.RIPS
 ) -> np.ndarray:
-    bars = compute_zigzag(sequence, epsilon, 0, max_simplices=BUDGET, middle=middle).bars
+    bars = compute_zigzag(sequence, epsilon, 0, middle=middle).bars
     return np.array([(b.birth, b.death) for b in bars], dtype=np.intp).reshape(-1, 2)
 
 

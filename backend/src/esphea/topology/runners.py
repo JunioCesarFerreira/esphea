@@ -109,7 +109,7 @@ class ZigzagRunner(AnalysisRunner):
         generations = snapshots.generations()
         if generations != list(range(len(generations))):
             raise ValueError("the zigzag needs every generation stored (snapshot every 1)")
-        _check_points(2 * context.population_size)
+        # no point limit: the zigzag streams its complexes under a memory budget
         build_normalizer(config.normalization, context.problem)
 
     def run(

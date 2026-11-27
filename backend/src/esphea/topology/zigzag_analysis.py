@@ -6,11 +6,8 @@ from esphea.experiments.storage import SnapshotReader
 from esphea.topology.clouds import Normalizer
 from esphea.topology.config import ZigzagAnalysisConfig
 from esphea.topology.trackers import track_niches
-from esphea.topology.zigzag import ZigzagSequence, compute_zigzag
+from esphea.topology.zigzag import DEFAULT_MAX_BYTES, ZigzagSequence, compute_zigzag
 from esphea.topology.zigzag_storage import ZigzagResultWriter
-
-MAX_SIMPLICES = 3_000_000
-"""Simplices allowed per scale (about 1 GB of peak memory in our measurements)."""
 
 
 class ZigzagAnalyzer:
@@ -19,11 +16,11 @@ class ZigzagAnalyzer:
         config: ZigzagAnalysisConfig,
         *,
         normalizer: Normalizer,
-        max_simplices: int = MAX_SIMPLICES,
+        max_bytes: int = DEFAULT_MAX_BYTES,
     ) -> None:
         self._config = config
         self._normalizer = normalizer
-        self._max_simplices = max_simplices
+        self._max_bytes = max_bytes
 
     def analyze(
         self,
@@ -42,7 +39,7 @@ class ZigzagAnalyzer:
                 sequence,
                 epsilon,
                 self._config.max_dimension,
-                max_simplices=self._max_simplices,
+                max_bytes=self._max_bytes,
                 middle=self._config.middle,
                 representatives=self._config.representatives,
                 should_stop=should_stop,

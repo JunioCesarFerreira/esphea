@@ -61,7 +61,7 @@ def test_bars_alive_at_each_step_match_the_homology_of_that_step(seed: int) -> N
     rng = np.random.default_rng(seed)
     sequence = random_sequence(rng)
     epsilon = 0.3
-    result = compute_zigzag(sequence, epsilon, 1, max_simplices=BUDGET)
+    result = compute_zigzag(sequence, epsilon, 1)
     for dimension in (0, 1):
         alive = np.zeros(sequence.n_steps, dtype=int)
         for bar in result.bars:
@@ -76,9 +76,7 @@ def test_bars_alive_at_each_step_match_the_homology_of_that_step(seed: int) -> N
 
 @pytest.mark.parametrize("seed", range(4))
 def test_causes_follow_the_arrows(seed: int) -> None:
-    result = compute_zigzag(
-        random_sequence(np.random.default_rng(seed)), 0.3, 1, max_simplices=BUDGET
-    )
+    result = compute_zigzag(random_sequence(np.random.default_rng(seed)), 0.3, 1)
     for bar in result.bars:
         # Dionysus' interval type agrees with the arrow that caused each event
         if bar.birth == 0:
@@ -99,7 +97,7 @@ def two_niches(survive_second: bool) -> ZigzagSequence:
 
 
 def test_a_niche_wiped_out_by_selection() -> None:
-    bars = compute_zigzag(two_niches(False), 1.0, 0, max_simplices=BUDGET).bars
+    bars = compute_zigzag(two_niches(False), 1.0, 0).bars
     ended = sorted((b.birth, b.death, b.death_cause) for b in bars)
     assert ended == [(0, 2, Cause.SELECTION), (0, 3, Cause.END)]
 
@@ -107,7 +105,7 @@ def test_a_niche_wiped_out_by_selection() -> None:
 def test_offspring_bridging_two_niches_kill_one_by_variation() -> None:
     points = np.array([[0.0, 0.0], [1.6, 0.0], [0.8, 0.0]])  # child in the middle
     sequence = ZigzagSequence(points, np.array([0, 0, 1]), np.array([2, 2, 2]), 1)
-    bars = compute_zigzag(sequence, 1.0, 0, max_simplices=BUDGET).bars
+    bars = compute_zigzag(sequence, 1.0, 0).bars
     assert sorted((b.birth, b.death, b.death_cause) for b in bars) == [
         (0, 1, Cause.VARIATION),
         (0, 3, Cause.END),
@@ -121,9 +119,7 @@ def test_a_loop_persisting_across_generations_has_a_cycle_representative() -> No
     points = np.vstack((ring, [[5.0, 5.0], [6.0, 6.0]]))
     first = np.array([0] * 12 + [1, 3])
     last = np.array([4] * 12 + [1, 3])
-    result = compute_zigzag(
-        ZigzagSequence(points, first, last, 2), 0.6, 1, max_simplices=BUDGET, representatives=5
-    )
+    result = compute_zigzag(ZigzagSequence(points, first, last, 2), 0.6, 1, representatives=5)
     loops = [i for i, b in enumerate(result.bars) if b.dimension == 1]
     assert len(loops) == 1
     loop = result.bars[loops[0]]
@@ -136,8 +132,16 @@ def test_a_loop_persisting_across_generations_has_a_cycle_representative() -> No
 
 def test_budget_guard() -> None:
     sequence = random_sequence(np.random.default_rng(0))
-    with pytest.raises(SimplexBudgetExceededError, match="smaller epsilon"):
-        compute_zigzag(sequence, 5.0, 2, max_simplices=1000)
+    with pytest.raises(SimplexBudgetExceededError, match="smaller scale"):
+        compute_zigzag(sequence, 5.0, 2, max_bytes=1 << 14)
+
+
+def test_counts_every_simplex_of_the_zigzag_once() -> None:
+    sequence = random_sequence(np.random.default_rng(3))
+    for middle in (MiddleComplex.RIPS, UNION):
+        simplices, _ = zigzag_complex(sequence, 0.3, 1, max_simplices=BUDGET, middle=middle)
+        result = compute_zigzag(sequence, 0.3, 1, middle=middle)
+        assert result.n_simplices == len(simplices)
 
 
 def test_sequence_from_snapshots(tmp_path: Path, dtlz2: DTLZ2) -> None:
@@ -164,20 +168,23 @@ def test_sparse_snapshots_are_rejected(tmp_path: Path, dtlz2: DTLZ2) -> None:
         ZigzagSequence.from_snapshots(SnapshotReader(tmp_path), Identity())
 
 
-def test_representatives_are_skipped_above_their_budget() -> None:
-    sequence = random_sequence(np.random.default_rng(1))
-    result = compute_zigzag(
-        sequence,
-        0.3,
-        1,
-        max_simplices=BUDGET,
-        representatives=5,
-        max_representative_simplices=10,
-    )
+def test_representatives_are_skipped_when_only_they_do_not_fit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import zzrips  # noqa: PLC0415
+
+    compute = zzrips.rips_zigzag
+
+    def tight(*args: object, representatives: int = 0, **kwargs: object) -> zzrips.Barcode:
+        if representatives:
+            raise zzrips.MemoryBudgetExceededError("the zigzag needs more than the 1.0 MiB allowed")
+        return compute(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(zzrips, "rips_zigzag", tight)
+    result = compute_zigzag(random_sequence(np.random.default_rng(1)), 0.3, 1, representatives=5)
     assert result.representatives == {}
     assert result.representatives_skipped is not None
-    assert "smaller epsilon" in result.representatives_skipped
-    assert result.n_simplices > 10
+    assert "more memory" in result.representatives_skipped
     assert result.bars  # the barcode itself is still computed
 
 
@@ -305,8 +312,8 @@ def test_union_is_the_zigzag_of_the_parents_and_the_survivors(seed: int) -> None
     """P_{t-1} -> VR(P_{t-1} + P_t) <- P_t, against an independent construction."""
     sequence = random_sequence(np.random.default_rng(seed))
     epsilon = 0.3
-    rips = compute_zigzag(sequence, epsilon, 1, max_simplices=BUDGET)
-    union = compute_zigzag(sequence, epsilon, 1, max_simplices=BUDGET, middle=UNION)
+    rips = compute_zigzag(sequence, epsilon, 1)
+    union = compute_zigzag(sequence, epsilon, 1, middle=UNION)
     complexes = union_complexes(sequence, epsilon, 3)
     for dimension in (0, 1):
         assert bars_of(union, dimension) == zigzag_bars(complexes, dimension)
@@ -359,8 +366,8 @@ def test_union_voids_are_those_of_the_parents_and_the_survivors(
         genealogy.last,
         genealogy.n_generations,
     )
-    rips = compute_zigzag(sequence, epsilon, 2, max_simplices=BUDGET)
-    union = compute_zigzag(sequence, epsilon, 2, max_simplices=BUDGET, middle=UNION)
+    rips = compute_zigzag(sequence, epsilon, 2)
+    union = compute_zigzag(sequence, epsilon, 2, middle=UNION)
     assert bars_of(union, 2) != bars_of(rips, 2)
     complexes = union_complexes(sequence, epsilon, 4)
     for dimension in (0, 1, 2):
@@ -372,8 +379,8 @@ def test_a_void_filled_only_by_a_discarded_offspring_persists_in_the_union() -> 
     axes = np.vstack((np.eye(3), -np.eye(3)))
     points = np.vstack((axes, [[0.0, 0.0, 0.0]]))
     sequence = ZigzagSequence(points, np.array([0] * 6 + [1]), np.array([2] * 6 + [1]), 1)
-    rips = compute_zigzag(sequence, 1.5, 2, max_simplices=BUDGET)
-    union = compute_zigzag(sequence, 1.5, 2, max_simplices=BUDGET, middle=UNION)
+    rips = compute_zigzag(sequence, 1.5, 2)
+    union = compute_zigzag(sequence, 1.5, 2, middle=UNION)
     assert bars_of(rips, 2) == [(0, 1), (2, 3)]
     assert bars_of(union, 2) == [(0, 3)]
     assert bars_of(union, 1) == bars_of(rips, 1) == []
@@ -388,8 +395,8 @@ def square_with_a_discarded_centre() -> ZigzagSequence:
 
 def test_a_hole_filled_only_by_a_discarded_offspring_persists_in_the_union() -> None:
     sequence = square_with_a_discarded_centre()
-    rips = compute_zigzag(sequence, 1.1, 1, max_simplices=BUDGET, representatives=5)
-    union = compute_zigzag(sequence, 1.1, 1, max_simplices=BUDGET, middle=UNION, representatives=5)
+    rips = compute_zigzag(sequence, 1.1, 1, representatives=5)
+    union = compute_zigzag(sequence, 1.1, 1, middle=UNION, representatives=5)
     assert events_of(rips, 1) == [
         (0, 1, Cause.INITIAL, Cause.VARIATION),  # filled by the offspring
         (2, 3, Cause.SELECTION, Cause.END),  # reopened when it is discarded
@@ -415,8 +422,8 @@ def test_a_loop_handed_over_to_an_offspring_keeps_one_bar() -> None:
     first = np.array([0] * 6 + [1])
     last = np.array([1] + [2] * 5 + [2])  # 0 is discarded at t = 1, 6 survives
     sequence = ZigzagSequence(points, first, last, 1)
-    rips = compute_zigzag(sequence, 1.1, 1, max_simplices=BUDGET)
-    union = compute_zigzag(sequence, 1.1, 1, max_simplices=BUDGET, middle=UNION)
+    rips = compute_zigzag(sequence, 1.1, 1)
+    union = compute_zigzag(sequence, 1.1, 1, middle=UNION)
     assert bars_of(rips, 1) == bars_of(union, 1) == [(0, 3)]
     # the loop through the parent (steps 0-1) and the loop through the offspring (1-2)
     assert zigzag_bars(union_complexes(sequence, 1.1, 3, union_of_points=False), 1) == [
@@ -429,8 +436,8 @@ def test_a_discarded_offspring_joins_two_niches_in_rips_only() -> None:
     """Two niches joined in R_1 by an offspring that selection discards at once."""
     points = np.array([[0.0, 0.0], [1.6, 0.0], [0.8, 0.0]])
     sequence = ZigzagSequence(points, np.array([0, 0, 1]), np.array([2, 2, 1]), 1)
-    rips = compute_zigzag(sequence, 1.0, 0, max_simplices=BUDGET)
-    union = compute_zigzag(sequence, 1.0, 0, max_simplices=BUDGET, middle=UNION)
+    rips = compute_zigzag(sequence, 1.0, 0)
+    union = compute_zigzag(sequence, 1.0, 0, middle=UNION)
     assert events_of(rips, 0) == [
         (0, 1, Cause.INITIAL, Cause.VARIATION),
         (0, 3, Cause.INITIAL, Cause.END),
@@ -444,7 +451,7 @@ def test_retired_complexes_are_not_computed(middle: MiddleComplex) -> None:
     assert middle.retired
     sequence = square_with_a_discarded_centre()
     with pytest.raises(ValueError, match="retired"):
-        compute_zigzag(sequence, 1.1, 1, max_simplices=BUDGET, middle=middle)
+        compute_zigzag(sequence, 1.1, 1, middle=middle)
 
 
 def test_retired_complexes_load_from_storage_only() -> None:
