@@ -52,12 +52,15 @@ of highest order among those that sum to the class of its boundary; a removal th
 kills the one of lowest order among the cycles that contain the simplex.
 
 Removals are known in advance (they are the ends of the lifespans), and that is what makes them
-cheap: simplices are ordered by a key that grows with how soon they leave, and the columns are kept
-in echelon form for that order. The simplex that leaves next has the largest key of its
-dimension, so it is the lowest entry of at most one cycle and one chain, and no search is needed.
-When an insertion kills a class, its boundary replaces the dying cycle in the basis (it has
-coefficient one in the expansion), which keeps the boundaries as short as the boundaries of single
-simplices.
+cheap: simplices are ordered by a key that grows with how soon they leave, and the cycles and
+boundaries are kept in echelon form for that order. The simplex that leaves next has the largest
+key of its dimension, so it is the lowest entry of at most one of them, and of exactly the chains
+that contain it, which are filed by lowest entry: no search is needed, and the chains need no
+echelon form. Among simplices that leave together, the one inserted later has the larger key, so
+the pivots follow the insertion order as in ordinary persistence and the reductions stay local
+(this choice alone is worth an order of magnitude with many objectives). When an insertion kills a
+class, its boundary replaces the dying cycle in the basis (it has coefficient one in the
+expansion), which keeps the boundaries as short as the boundaries of single simplices.
 
 **Exact shortcuts.** In a Rips complex at a large scale most top-dimensional simplices (triangles,
 for `max_dimension = 1`) do not change any reported homology. Three rules avoid most of the work,
