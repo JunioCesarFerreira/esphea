@@ -17,3 +17,12 @@ minimum-version = "build-system.requires"
 build-dir = "build/{wheel_tag}"
 wheel.packages = ["src/zzrips"]
 cmake.build-type = "Release"
+
+[tool.uv]
+# rebuild the extension whenever its sources change
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "CMakeLists.txt" },
+    { file = "cpp/*" },
+    { file = "src/**/*.py" },
+]

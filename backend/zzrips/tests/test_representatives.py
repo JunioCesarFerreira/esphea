@@ -2,9 +2,9 @@
 
 import numpy as np
 import pytest
-from helpers import check_representative, evolutionary_lifespans, rips_simplices
 
 import zzrips
+from helpers import check_representative, evolutionary_lifespans, rips_simplices
 
 
 @pytest.mark.parametrize("seed", range(60))
@@ -17,7 +17,12 @@ def test_every_bar_gets_a_valid_representative(seed: int) -> None:
     epsilon = float(rng.uniform(0.2, 0.5))
     simplices = rips_simplices(points, first, last, epsilon, max_dim + 1)
     barcode = zzrips.rips_zigzag(
-        points, first, last, epsilon, max_dim, n_steps=n_steps,
+        points,
+        first,
+        last,
+        epsilon,
+        max_dim,
+        n_steps=n_steps,
         representatives=range(0),  # barcode first, then every bar explicitly
     )
     every = list(range(len(barcode)))
@@ -61,8 +66,14 @@ def test_longest_selection() -> None:
     rng = np.random.default_rng(9)
     first, last, n_steps = evolutionary_lifespans(rng, 60, 8)
     barcode = zzrips.rips_zigzag(
-        rng.random((60, 2)), first, last, 0.2, 1, n_steps=n_steps,
-        representatives=3, min_representative_lifetime=2,
+        rng.random((60, 2)),
+        first,
+        last,
+        0.2,
+        1,
+        n_steps=n_steps,
+        representatives=3,
+        min_representative_lifetime=2,
     )
     for dim in (0, 1):
         chosen = [i for i in barcode.representatives if barcode.dimension[i] == dim]
@@ -81,6 +92,10 @@ def test_explicit_zigzag_representatives() -> None:
     spans = [(s, a, b) for s, a, b in zip(simplices, first, last, strict=True)]
     for i, segments in barcode.representatives.items():
         check_representative(
-            spans, 5, int(barcode.dimension[i]), int(barcode.birth[i]), int(barcode.death[i]),
+            spans,
+            5,
+            int(barcode.dimension[i]),
+            int(barcode.birth[i]),
+            int(barcode.death[i]),
             segments,
         )

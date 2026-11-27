@@ -124,7 +124,7 @@ NB_MODULE(_core, m) {
   m.doc() = "zzrips core: streaming zigzag persistence over Z/2";
   m.attr("MAX_DIMENSION") = zzrips::MAX_DIM - 1;
   m.attr("MAX_STEPS") = zzrips::MAX_STEP;
-  nb::exception<zzrips::BudgetExceeded>(m, "MemoryBudgetExceeded", PyExc_MemoryError);
+  nb::exception<zzrips::BudgetExceeded>(m, "MemoryBudgetExceededError", PyExc_MemoryError);
   nb::register_exception_translator([](const std::exception_ptr& p, void*) {
     try {
       std::rethrow_exception(p);

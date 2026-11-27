@@ -42,7 +42,7 @@ __all__ = [
 
 MAX_DIMENSION: int = _core.MAX_DIMENSION
 DEFAULT_MAX_BYTES = 4 << 30
-MemoryBudgetExceededError = _core.MemoryBudgetExceeded
+MemoryBudgetExceededError = _core.MemoryBudgetExceededError
 """Raised (a ``MemoryError``) when a computation would need more than ``max_bytes``."""
 
 Callback = Callable[[int, int], bool | None]
@@ -52,7 +52,7 @@ with ``InterruptedError``."""
 
 @dataclass(frozen=True, slots=True)
 class Representative:
-    """Cycle of a bar, the same on the steps ``start .. end``; simplices are tuples of vertex ids."""
+    """Cycle of a bar on the steps ``start .. end``; simplices are tuples of vertex ids."""
 
     start: int
     end: int
@@ -131,13 +131,22 @@ def rips_zigzag(
     pts = np.ascontiguousarray(points, dtype=np.float64)
     if pts.ndim != 2:
         raise ValueError("points must be a two-dimensional array")
-    f, l, steps = _lifespans(first, last, len(pts), n_steps)
+    starts, ends, steps = _lifespans(first, last, len(pts), n_steps)
     _check(max_dimension, epsilon)
 
     def run(track: Sequence[int], events: bool) -> dict[str, Any]:
-        return _core.rips_zigzag(  # type: ignore[no-any-return]
-            pts, f, l, steps, float(epsilon), max_dimension, max_bytes, list(track), events,
-            callback, shortcuts,
+        return _core.rips_zigzag(
+            pts,
+            starts,
+            ends,
+            steps,
+            float(epsilon),
+            max_dimension,
+            max_bytes,
+            list(track),
+            events,
+            callback,
+            shortcuts,
         )
 
     return _barcode(run, steps, representatives, min_representative_lifetime)
@@ -165,12 +174,21 @@ def zigzag(
     vertices = np.fromiter(
         (v for s in simplices for v in s), dtype=np.uint32, count=int(sizes.sum(dtype=np.int64))
     )
-    f, l, steps = _lifespans(first, last, len(sizes), n_steps)
+    starts, ends, steps = _lifespans(first, last, len(sizes), n_steps)
     _check(max_dimension, 0.0)
 
     def run(track: Sequence[int], events: bool) -> dict[str, Any]:
-        return _core.filtration_zigzag(  # type: ignore[no-any-return]
-            vertices, sizes, f, l, steps, max_dimension, max_bytes, list(track), events, callback
+        return _core.filtration_zigzag(
+            vertices,
+            sizes,
+            starts,
+            ends,
+            steps,
+            max_dimension,
+            max_bytes,
+            list(track),
+            events,
+            callback,
         )
 
     return _barcode(run, steps, representatives, min_representative_lifetime)
@@ -179,14 +197,14 @@ def zigzag(
 def _lifespans(
     first: ArrayLike, last: ArrayLike, n: int, n_steps: int | None
 ) -> tuple[NDArray[np.int32], NDArray[np.int32], int]:
-    f = np.ascontiguousarray(first, dtype=np.int32)
-    l = np.ascontiguousarray(last, dtype=np.int32)  # noqa: E741
-    if f.shape != (n,) or l.shape != (n,):
+    starts = np.ascontiguousarray(first, dtype=np.int32)
+    ends = np.ascontiguousarray(last, dtype=np.int32)
+    if starts.shape != (n,) or ends.shape != (n,):
         raise ValueError("first and last need one entry per point or simplex")
-    steps = int(l.max()) + 1 if n_steps is None and n else int(n_steps or 1)
+    steps = int(ends.max()) + 1 if n_steps is None and n else int(n_steps or 1)
     if steps < 1 or steps > _core.MAX_STEPS:
         raise ValueError(f"n_steps must be between 1 and {_core.MAX_STEPS}")
-    return f, l, steps
+    return starts, ends, steps
 
 
 def _check(max_dimension: int, epsilon: float) -> None:
@@ -219,15 +237,7 @@ def _barcode(
     birth, death = raw["birth"], raw["death"]
     until = needed_bars(raw["events"], ids, birth)
     second = run(sorted(until), False)
-    history = histories(
-        until,
-        death,
-        second["snapshot_bar"],
-        second["snapshot_step"],
-        second["snapshot_size"],
-        second["snapshot_dim"],
-        second["snapshot_vertices"],
-    )
+    history = histories(until, death, second)
     rewrite(history, raw["events"], until, birth)
     out = {
         index: [_representative(segment) for segment in history[bar]]

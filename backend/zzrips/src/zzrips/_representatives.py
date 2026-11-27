@@ -12,7 +12,9 @@ insertion takes the cycles of the other bars of the class that dies in the same 
 """
 
 from bisect import bisect_right
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from itertools import pairwise
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -41,24 +43,18 @@ def needed_bars(
 
 
 def histories(
-    bars: Iterable[int],
-    death: NDArray[np.int32],
-    snapshot_bar: NDArray[np.uint32],
-    snapshot_step: NDArray[np.int32],
-    snapshot_size: NDArray[np.uint32],
-    snapshot_dim: NDArray[np.int8],
-    snapshot_vertices: NDArray[np.uint32],
+    bars: Iterable[int], death: NDArray[np.int32], raw: Mapping[str, Any]
 ) -> dict[int, list[Segment]]:
     """Piecewise-constant cycles of the given bars, from the snapshots of the engine."""
     wanted = set(bars)
     out: dict[int, list[Segment]] = {b: [] for b in wanted}
     offset = 0
-    vertices = snapshot_vertices.tolist()
+    vertices = raw["snapshot_vertices"].tolist()
     for bar, step, size, dim in zip(
-        snapshot_bar.tolist(),
-        snapshot_step.tolist(),
-        snapshot_size.tolist(),
-        snapshot_dim.tolist(),
+        raw["snapshot_bar"].tolist(),
+        raw["snapshot_step"].tolist(),
+        raw["snapshot_size"].tolist(),
+        raw["snapshot_dim"].tolist(),
         strict=True,
     ):
         width = dim + 1
@@ -111,10 +107,10 @@ def _add_range(target: list[Segment], giver: list[Segment], lo: int, hi: int) ->
             continue
         if start < lo:
             out.append((start, lo - 1, cycle))
-        for a, b in zip(points, points[1:], strict=False):
-            a, b = max(a, start), min(b - 1, end)
-            if a <= b:
-                out.append((a, b, cycle ^ _at(giver, a)))
+        for a, b in pairwise(points):
+            lo_piece, hi_piece = max(a, start), min(b - 1, end)
+            if lo_piece <= hi_piece:
+                out.append((lo_piece, hi_piece, cycle ^ _at(giver, lo_piece)))
         if end > hi:
             out.append((hi + 1, end, cycle))
     return _merge(out)

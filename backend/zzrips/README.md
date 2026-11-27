@@ -13,13 +13,17 @@ the larger of the two complexes.
 import numpy as np
 import zzrips
 
-points = np.random.default_rng(0).random((1000, 5))
-first = np.repeat(np.arange(10), 100)          # point i is present on the steps
-last = first + 3                               # first[i] .. last[i]
-barcode = zzrips.rips_zigzag(points, first, last, epsilon=0.3, max_dimension=1,
-                             representatives=5)  # the 5 longest bars per dimension
+rng = np.random.default_rng(0)
+points = rng.random((1000, 5))
+first = rng.integers(0, 10, 1000)  # point i is present on the steps first[i] .. last[i]
+last = first + rng.integers(0, 4, 1000)
+barcode = zzrips.rips_zigzag(
+    points, first, last, epsilon=0.3, max_dimension=1, representatives=5
+)  # representatives of the 5 longest bars of each dimension
 barcode.dimension, barcode.birth, barcode.death  # one entry per bar
-barcode.representatives[0]                     # [Representative(start, end, simplices), ...]
+for bar, cycles in barcode.representatives.items():
+    for piece in cycles:  # Representative(start, end, simplices)
+        print(bar, piece.start, piece.end, len(piece.simplices))
 ```
 
 `zzrips.zigzag(simplices, first, last, max_dimension)` takes explicit simplices with lifespans

@@ -4,9 +4,9 @@ import threading
 
 import numpy as np
 import pytest
-from helpers import as_counter, dionysus_bars, evolutionary_lifespans, rips_simplices
 
 import zzrips
+from helpers import as_counter, dionysus_bars, evolutionary_lifespans, rips_simplices
 
 
 def _case(seed: int, n_max: int = 30, dim: int | None = None):
@@ -50,7 +50,8 @@ def test_larger_clouds_agree_with_dionysus(seed: int) -> None:
     points = rng.random((n, 2 + seed % 3))
     max_dim = seed % 3
     epsilon = float(rng.uniform(0.15, 0.3))
-    want = dionysus_bars(rips_simplices(points, first, last, epsilon, max_dim + 1), n_steps, max_dim)
+    simplices = rips_simplices(points, first, last, epsilon, max_dim + 1)
+    want = dionysus_bars(simplices, n_steps, max_dim)
     got = zzrips.rips_zigzag(points, first, last, epsilon, max_dim, n_steps=n_steps)
     assert as_counter(got) == want
 
@@ -74,7 +75,9 @@ def test_repeated_simplices() -> None:
     first = [0, 0, 0, 0, 0, 0, 1, 3]
     last = [4, 4, 4, 4, 4, 4, 1, 3]
     got = as_counter(zzrips.zigzag(simplices, first, last, 1))
-    assert got[(1, 0, 1)] == 1 and got[(1, 2, 3)] == 1 and got[(1, 4, 5)] == 1
+    assert got[(1, 0, 1)] == 1
+    assert got[(1, 2, 3)] == 1
+    assert got[(1, 4, 5)] == 1
     assert got[(0, 0, 5)] == 1
     vertex = as_counter(zzrips.zigzag([(0,), (0,)], [0, 2], [0, 3], 0))
     assert vertex == {(0, 0, 1): 1, (0, 2, 4): 1}
@@ -141,13 +144,23 @@ def test_callback_reports_progress_and_stops() -> None:
     first, last, n_steps = evolutionary_lifespans(rng, 50, 5)
     seen: list[tuple[int, int]] = []
     zzrips.rips_zigzag(
-        rng.random((50, 2)), first, last, 0.2, 1, n_steps=n_steps,
+        rng.random((50, 2)),
+        first,
+        last,
+        0.2,
+        1,
+        n_steps=n_steps,
         callback=lambda s, n: seen.append((s, n)),
     )
     assert seen == [(s, n_steps) for s in range(n_steps)]
     with pytest.raises(InterruptedError):
         zzrips.rips_zigzag(
-            rng.random((50, 2)), first, last, 0.2, 1, n_steps=n_steps,
+            rng.random((50, 2)),
+            first,
+            last,
+            0.2,
+            1,
+            n_steps=n_steps,
             callback=lambda s, n: s == 3,
         )
 

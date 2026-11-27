@@ -150,7 +150,8 @@ def check_representative(
             cycles[t] = set(seg.simplices)  # type: ignore[attr-defined]
         expected = seg.end + 1  # type: ignore[attr-defined]
     assert expected == death, "segments must cover the bar"
-    complexes = {t: complex_at(simplices, t) for t in range(max(0, birth - 1), min(n_steps, death + 1))}
+    window = range(max(0, birth - 1), min(n_steps, death + 1))
+    complexes = {t: complex_at(simplices, t) for t in window}
     for t, z in cycles.items():
         assert z, f"empty cycle at step {t}"
         assert all(len(s) == dim + 1 for s in z)
