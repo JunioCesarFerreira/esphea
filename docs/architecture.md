@@ -382,7 +382,7 @@ flowchart TD
     Normalize --> Kind{"Analysis kind"}
     Kind -->|"topology"| Rips["Ripser<br/>Vietoris–Rips filtration per generation"]
     Rips --> Distances["GUDHI distances<br/>Persistence summaries and Hausdorff baseline"]
-    Kind -->|"zigzag"| Zigzag["Dionysus<br/>Inclusions across generations at fixed ε"]
+    Kind -->|"zigzag"| Zigzag["zzrips<br/>Inclusions across generations at fixed ε"]
     Zigzag --> Niches["Births/deaths by cause<br/>Representatives and H₀ trackers"]
     Distances --> Results["Parquet results and metadata<br/>Isolated by analysis attempt"]
     Niches --> Results
@@ -464,22 +464,28 @@ and backward arrows only remove them (discarded individuals), so every event has
 | birth | **variation**: e.g. offspring found a new niche | **selection**: e.g. removing a bridge splits a niche |
 | death | **variation**: e.g. offspring bridge two niches | **selection**: e.g. a niche is wiped out             |
 
-The barcode is computed with Dionysus' fast zigzag (Dey and Hou), which reduces the zigzag to
-the extended persistence of a cone. Tests check, on random sequences, that the number of bars
-alive at every step equals the Betti numbers computed independently by Ripser, and the API
-reports identities such as `β(R_t) = β(P_{t-1}) + births_var(t) − deaths_var(t)`.
+The barcode is computed with [zzrips](../backend/zzrips/README.md), the platform's streaming
+zigzag library (C++ with Python bindings). It holds only the complex of the current step, so
+memory follows the largest `VR(R_t)` instead of the whole sequence: on a DTLZ2 run with five
+objectives (42 612 individuals over 200 generations, H₁ at 4 × the reference spacing, 18.8 M
+simplices) it needs 34 MB and 22 s where Dionysus' fast zigzag, used before, needed 13.5 GB and
+148 s. Its bars are checked against Dionysus (the oracle of its tests) and identical on the
+stored runs of the study. Tests also check, on random sequences, that the number of bars alive
+at every step equals the Betti numbers computed independently by Ripser, and the API reports
+identities such as `β(R_t) = β(P_{t-1}) + births_var(t) − deaths_var(t)`.
 
 **Representatives.** For the longest bars, the representative cycle at each step is stored
-(as individual ids); for H₀ the API expands it to the ε-connected niche. Keeping the matrix
-needed for representatives is far more expensive than the barcode (0.8 M simplices: ~60 s and
-2.4 GB, against ~5 s), so representatives are only extracted up to 500 000 simplices per scale;
-above that the scale records why they were skipped. Representatives of intervals of type
-"open at birth, closed at death" are sometimes unavailable (a Dionysus limitation) and are
-reported as such.
+(as individual ids); for H₀ the API expands it to the ε-connected niche. They are zigzag
+representatives (consecutive cycles homologous in the larger complex, with the right conditions
+at birth and death), computed by a second pass over the zigzag, with no size limit; a scale
+records why they were skipped only when they alone exceed the memory budget.
 
-**Cost and memory.** Each scale is limited to 3 M simplices (about 1–2 GB). Suggested scales are
-1, 1.5 and 2 × the median nearest-neighbour spacing of the _population_ `P_t` (the spacing of
-`R_t` is dominated by offspring next to their parents and would isolate every individual).
+**Cost and memory.** Each scale may use 2 GiB; a scale that needs more fails with an explanation
+(use a smaller scale or a lower dimension). There is no limit on the population size. Suggested
+scales are 1, 1.5 and 2 × the median nearest-neighbour spacing of the _population_ `P_t` (the
+spacing of `R_t` is dominated by offspring next to their parents and would isolate every
+individual). With many objectives distances concentrate, and the number of simplices of a step
+grows steeply with the scale: prefer scales close to the spacing.
 
 **Batches.** The same analysis can be queued for every finished run of an experiment; the batch
 summary gives the median and quartiles across runs of the Betti numbers and of births and deaths
@@ -520,7 +526,7 @@ normalisation, point cloud or scale, and can queue the same configuration for th
 that lack it. Summaries are only comparable within one scale and one objective space, so a fixed
 normalisation (`ideal_nadir`) and equal ε are the meaningful setting across experiments.
 
-Analyses run in a **supervised child process** (`spawn`): native code such as Dionysus holds
+Analyses run in a **supervised child process** (`spawn`): native code such as Ripser holds
 the GIL for long stretches, so the parent process keeps the lease heartbeat alive, relays
 progress and terminates the child if the lease is lost.
 
