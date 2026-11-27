@@ -234,7 +234,7 @@ export interface paths {
         put?: never;
         /**
          * Create Analysis
-         * @description Queue an analysis (``topology`` or ``zigzag``) of a finished run.
+         * @description Queue an analysis (``topology``, ``zigzag`` or ``morphism``) of a finished run.
          */
         post: operations["create_analysis_api_runs__run_id__analyses_post"];
         delete?: never;
@@ -476,6 +476,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analyses/{analysis_id}/morphism/bars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Morphism Bars */
+        get: operations["get_morphism_bars_api_analyses__analysis_id__morphism_bars_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analyses/{analysis_id}/morphism/pointwise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Morphism Pointwise */
+        get: operations["get_morphism_pointwise_api_analyses__analysis_id__morphism_pointwise_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analyses/{analysis_id}/morphism/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Morphism Summary */
+        get: operations["get_morphism_summary_api_analyses__analysis_id__morphism_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analysis-batches/{batch_id}/morphism-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Morphism Batch Summary
+         * @description Quartiles across the runs of a batch per generation, and every run's summary.
+         */
+        get: operations["get_morphism_batch_summary_api_analysis_batches__batch_id__morphism_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/analysis-batches/{batch_id}/zigzag-summary": {
         parameters: {
             query?: never;
@@ -659,7 +730,7 @@ export interface components {
             /** Kind */
             kind: string;
             /** Config */
-            config: components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"];
+            config: components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"] | components["schemas"]["MorphismAnalysisConfig"];
             /**
              * Analysis Ids
              * @description Newest completed analysis of each run.
@@ -701,7 +772,7 @@ export interface components {
             };
             /**
              * Totals
-             * @description Spread of the per-run totals of the event series (zigzag only).
+             * @description Spread of the per-run totals of the event series (zigzag and morphism only).
              */
             totals: {
                 [key: string]: components["schemas"]["SpreadOut"];
@@ -724,7 +795,7 @@ export interface components {
             /** Kind */
             kind: string;
             /** Config */
-            config: components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"];
+            config: components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"] | components["schemas"]["MorphismAnalysisConfig"];
             status: components["schemas"]["RunStatus"];
             /** Progress */
             progress: number;
@@ -1455,6 +1526,198 @@ export interface components {
          * @enum {string}
          */
         MiddleComplex: "rips" | "union" | "bridge" | "bridge_union";
+        /** ModuleSummaryOut */
+        ModuleSummaryOut: {
+            /** N Bars */
+            n_bars: number;
+            /**
+             * N Long
+             * @description Bars alive on at least long_lifetime steps.
+             */
+            n_long: number;
+            /** Mean Lifetime */
+            mean_lifetime: number | null;
+            /** Max Lifetime */
+            max_lifetime: number;
+        };
+        /**
+         * MorphismAnalysisConfig
+         * @description The morphism from the union zigzag to the zigzag of every candidate.
+         *
+         *     Both zigzags share ``VR(P_t)``; at ``R_t`` the union complex ``VR(P_{t-1} + P_t)`` is
+         *     included in ``VR(R_t)``. The analysis keeps the barcodes of the two zigzags and of the
+         *     image of the morphism, and its kernel and cokernel at every generation.
+         */
+        MorphismAnalysisConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "morphism";
+            /**
+             * Epsilons
+             * @description Fixed scales (edge lengths); one set of barcodes per scale.
+             */
+            epsilons: number[];
+            /**
+             * Max Dimension
+             * @description Highest homology dimension.
+             * @default 1
+             */
+            max_dimension: number;
+            /**
+             * @description 'none' or 'ideal_nadir' (a per-generation scaling would break the inclusions).
+             * @default none
+             */
+            normalization: components["schemas"]["NormalizationKind"];
+        };
+        /**
+         * MorphismBarsOut
+         * @description Bars of one module of the morphism, alive on steps [birth, death - 1] (step 2t is P_t,
+         *     step 2t - 1 is R_t).
+         */
+        MorphismBarsOut: {
+            /** Epsilon */
+            epsilon: number;
+            /** Dimension */
+            dimension: number;
+            /** @description 'union' (parents and survivors), 'image' (of the morphism) or 'rips' (every candidate). */
+            module: components["schemas"]["MorphismModule"];
+            /** N Generations */
+            n_generations: number;
+            /** N Steps */
+            n_steps: number;
+            /** Bar */
+            bar: number[];
+            /** Birth */
+            birth: number[];
+            /** Death */
+            death: number[];
+            /** Birth Cause */
+            birth_cause: string[];
+            /** Death Cause */
+            death_cause: string[];
+        };
+        /** MorphismBatchSummaryOut */
+        MorphismBatchSummaryOut: {
+            /** Generation */
+            generation: number[];
+            /** N Runs */
+            n_runs: number;
+            /**
+             * Series
+             * @description Pointwise fields, per generation.
+             */
+            series: {
+                [key: string]: components["schemas"]["QuartilesOut"];
+            };
+            /** Runs */
+            runs: components["schemas"]["MorphismRunSummaryOut"][];
+        };
+        /**
+         * MorphismModule
+         * @description Zigzag modules of the morphism whose barcodes are kept.
+         * @enum {string}
+         */
+        MorphismModule: "union" | "image" | "rips";
+        /**
+         * MorphismPointwiseOut
+         * @description Per generation t: dimensions of H(P_t), H(W_t), H(C_t) and of the rank, kernel and
+         *     cokernel of H(W_t) -> H(C_t) (W_t: parents and survivors; C_t: every candidate). The
+         *     entries of generation 0 other than betti_p are 0.
+         */
+        MorphismPointwiseOut: {
+            /** Epsilon */
+            epsilon: number;
+            /** Dimension */
+            dimension: number;
+            /** Generation */
+            generation: number[];
+            /** Betti P */
+            betti_p: number[];
+            /** Betti W */
+            betti_w: number[];
+            /** Betti C */
+            betti_c: number[];
+            /** Rank */
+            rank: number[];
+            /** Kernel */
+            kernel: number[];
+            /**
+             * Kernel Parents
+             * @description Kernel classes that are features of P_{t-1}.
+             */
+            kernel_parents: number[];
+            /**
+             * Kernel Survivors
+             * @description Kernel classes that live on as features of P_t.
+             */
+            kernel_survivors: number[];
+            /** Cokernel */
+            cokernel: number[];
+        };
+        /** MorphismRunSummaryOut */
+        MorphismRunSummaryOut: {
+            /** Long Lifetime */
+            long_lifetime: number;
+            /** Modules */
+            modules: {
+                [key: string]: components["schemas"]["ModuleSummaryOut"];
+            };
+            /**
+             * Kernel Share
+             * @description Share of the homology of W_t that the discarded offspring kill.
+             */
+            kernel_share: number | null;
+            /**
+             * Cokernel Share
+             * @description Share of the homology of C_t that only exists with the discarded offspring.
+             */
+            cokernel_share: number | null;
+            /**
+             * Kernel Parents Share
+             * @description Share of the kernel made of features of the parents.
+             */
+            kernel_parents_share: number | null;
+            /** Mean Kernel */
+            mean_kernel: number;
+            /** Mean Cokernel */
+            mean_cokernel: number;
+            /** Mean Rank */
+            mean_rank: number;
+            /** Run Index */
+            run_index: number;
+        };
+        /** MorphismSummaryOut */
+        MorphismSummaryOut: {
+            /** Long Lifetime */
+            long_lifetime: number;
+            /** Modules */
+            modules: {
+                [key: string]: components["schemas"]["ModuleSummaryOut"];
+            };
+            /**
+             * Kernel Share
+             * @description Share of the homology of W_t that the discarded offspring kill.
+             */
+            kernel_share: number | null;
+            /**
+             * Cokernel Share
+             * @description Share of the homology of C_t that only exists with the discarded offspring.
+             */
+            cokernel_share: number | null;
+            /**
+             * Kernel Parents Share
+             * @description Share of the kernel made of features of the parents.
+             */
+            kernel_parents_share: number | null;
+            /** Mean Kernel */
+            mean_kernel: number;
+            /** Mean Cokernel */
+            mean_cokernel: number;
+            /** Mean Rank */
+            mean_rank: number;
+        };
         /** NSGA2Config */
         NSGA2Config: {
             /**
@@ -1825,7 +2088,7 @@ export interface components {
              * Analysis
              * @description Null for a run.
              */
-            analysis: (components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"]) | null;
+            analysis: (components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"] | components["schemas"]["MorphismAnalysisConfig"]) | null;
             /** Batch Id */
             batch_id: string | null;
         };
@@ -2017,7 +2280,7 @@ export interface components {
             /** Experiment Name */
             experiment_name: string;
             /** Analysis */
-            analysis: (components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"]) | null;
+            analysis: (components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"] | components["schemas"]["MorphismAnalysisConfig"]) | null;
             /** Batch Id */
             batch_id: string | null;
             /** Run Indices */
@@ -2818,7 +3081,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"];
+                "application/json": components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"] | components["schemas"]["MorphismAnalysisConfig"];
             };
         };
         responses: {
@@ -2884,7 +3147,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"];
+                "application/json": components["schemas"]["TopologyAnalysisConfig"] | components["schemas"]["ZigzagAnalysisConfig"] | components["schemas"]["MorphismAnalysisConfig"];
             };
         };
         responses: {
@@ -3290,6 +3553,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RepresentativeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_morphism_bars_api_analyses__analysis_id__morphism_bars_get: {
+        parameters: {
+            query?: {
+                epsilon_index?: number;
+                dimension?: number;
+                module?: components["schemas"]["MorphismModule"];
+                min_lifetime?: number;
+            };
+            header?: never;
+            path: {
+                analysis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MorphismBarsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_morphism_pointwise_api_analyses__analysis_id__morphism_pointwise_get: {
+        parameters: {
+            query?: {
+                epsilon_index?: number;
+                dimension?: number;
+            };
+            header?: never;
+            path: {
+                analysis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MorphismPointwiseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_morphism_summary_api_analyses__analysis_id__morphism_summary_get: {
+        parameters: {
+            query?: {
+                epsilon_index?: number;
+                dimension?: number;
+                long_lifetime?: number;
+            };
+            header?: never;
+            path: {
+                analysis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MorphismSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_morphism_batch_summary_api_analysis_batches__batch_id__morphism_summary_get: {
+        parameters: {
+            query?: {
+                epsilon_index?: number;
+                dimension?: number;
+                long_lifetime?: number;
+            };
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MorphismBatchSummaryOut"];
                 };
             };
             /** @description Validation Error */

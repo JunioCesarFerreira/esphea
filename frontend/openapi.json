@@ -618,7 +618,7 @@
           "analyses"
         ],
         "summary": "Create Analysis",
-        "description": "Queue an analysis (``topology`` or ``zigzag``) of a finished run.",
+        "description": "Queue an analysis (``topology``, ``zigzag`` or ``morphism``) of a finished run.",
         "operationId": "create_analysis_api_runs__run_id__analyses_post",
         "parameters": [
           {
@@ -643,13 +643,17 @@
                   },
                   {
                     "$ref": "#/components/schemas/ZigzagAnalysisConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MorphismAnalysisConfig"
                   }
                 ],
                 "discriminator": {
                   "propertyName": "kind",
                   "mapping": {
                     "topology": "#/components/schemas/TopologyAnalysisConfig",
-                    "zigzag": "#/components/schemas/ZigzagAnalysisConfig"
+                    "zigzag": "#/components/schemas/ZigzagAnalysisConfig",
+                    "morphism": "#/components/schemas/MorphismAnalysisConfig"
                   }
                 },
                 "title": "Config"
@@ -758,13 +762,17 @@
                   },
                   {
                     "$ref": "#/components/schemas/ZigzagAnalysisConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MorphismAnalysisConfig"
                   }
                 ],
                 "discriminator": {
                   "propertyName": "kind",
                   "mapping": {
                     "topology": "#/components/schemas/TopologyAnalysisConfig",
-                    "zigzag": "#/components/schemas/ZigzagAnalysisConfig"
+                    "zigzag": "#/components/schemas/ZigzagAnalysisConfig",
+                    "morphism": "#/components/schemas/MorphismAnalysisConfig"
                   }
                 },
                 "title": "Config"
@@ -1509,6 +1517,313 @@
         }
       }
     },
+    "/api/analyses/{analysis_id}/morphism/bars": {
+      "get": {
+        "tags": [
+          "analyses"
+        ],
+        "summary": "Get Morphism Bars",
+        "operationId": "get_morphism_bars_api_analyses__analysis_id__morphism_bars_get",
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Analysis Id"
+            }
+          },
+          {
+            "name": "epsilon_index",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Epsilon Index"
+            }
+          },
+          {
+            "name": "dimension",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2,
+              "minimum": 0,
+              "default": 0,
+              "title": "Dimension"
+            }
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MorphismModule",
+              "default": "image"
+            }
+          },
+          {
+            "name": "min_lifetime",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Min Lifetime"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MorphismBarsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analyses/{analysis_id}/morphism/pointwise": {
+      "get": {
+        "tags": [
+          "analyses"
+        ],
+        "summary": "Get Morphism Pointwise",
+        "operationId": "get_morphism_pointwise_api_analyses__analysis_id__morphism_pointwise_get",
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Analysis Id"
+            }
+          },
+          {
+            "name": "epsilon_index",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Epsilon Index"
+            }
+          },
+          {
+            "name": "dimension",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2,
+              "minimum": 0,
+              "default": 0,
+              "title": "Dimension"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MorphismPointwiseOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analyses/{analysis_id}/morphism/summary": {
+      "get": {
+        "tags": [
+          "analyses"
+        ],
+        "summary": "Get Morphism Summary",
+        "operationId": "get_morphism_summary_api_analyses__analysis_id__morphism_summary_get",
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Analysis Id"
+            }
+          },
+          {
+            "name": "epsilon_index",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Epsilon Index"
+            }
+          },
+          {
+            "name": "dimension",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2,
+              "minimum": 0,
+              "default": 0,
+              "title": "Dimension"
+            }
+          },
+          {
+            "name": "long_lifetime",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 50,
+              "title": "Long Lifetime"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MorphismSummaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analysis-batches/{batch_id}/morphism-summary": {
+      "get": {
+        "tags": [
+          "analyses"
+        ],
+        "summary": "Get Morphism Batch Summary",
+        "description": "Quartiles across the runs of a batch per generation, and every run's summary.",
+        "operationId": "get_morphism_batch_summary_api_analysis_batches__batch_id__morphism_summary_get",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Batch Id"
+            }
+          },
+          {
+            "name": "epsilon_index",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Epsilon Index"
+            }
+          },
+          {
+            "name": "dimension",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2,
+              "minimum": 0,
+              "default": 0,
+              "title": "Dimension"
+            }
+          },
+          {
+            "name": "long_lifetime",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 50,
+              "title": "Long Lifetime"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MorphismBatchSummaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/analysis-batches/{batch_id}/zigzag-summary": {
       "get": {
         "tags": [
@@ -2062,12 +2377,16 @@
               },
               {
                 "$ref": "#/components/schemas/ZigzagAnalysisConfig"
+              },
+              {
+                "$ref": "#/components/schemas/MorphismAnalysisConfig"
               }
             ],
             "title": "Config",
             "discriminator": {
               "propertyName": "kind",
               "mapping": {
+                "morphism": "#/components/schemas/MorphismAnalysisConfig",
                 "topology": "#/components/schemas/TopologyAnalysisConfig",
                 "zigzag": "#/components/schemas/ZigzagAnalysisConfig"
               }
@@ -2146,7 +2465,7 @@
             },
             "type": "object",
             "title": "Totals",
-            "description": "Spread of the per-run totals of the event series (zigzag only)."
+            "description": "Spread of the per-run totals of the event series (zigzag and morphism only)."
           }
         },
         "type": "object",
@@ -2194,12 +2513,16 @@
               },
               {
                 "$ref": "#/components/schemas/ZigzagAnalysisConfig"
+              },
+              {
+                "$ref": "#/components/schemas/MorphismAnalysisConfig"
               }
             ],
             "title": "Config",
             "discriminator": {
               "propertyName": "kind",
               "mapping": {
+                "morphism": "#/components/schemas/MorphismAnalysisConfig",
                 "topology": "#/components/schemas/TopologyAnalysisConfig",
                 "zigzag": "#/components/schemas/ZigzagAnalysisConfig"
               }
@@ -3929,6 +4252,458 @@
         "title": "MiddleComplex",
         "description": "Complex taken at every ``R_t`` (``P_t`` is always the Vietoris-Rips complex of ``P_t``)."
       },
+      "ModuleSummaryOut": {
+        "properties": {
+          "n_bars": {
+            "type": "integer",
+            "title": "N Bars"
+          },
+          "n_long": {
+            "type": "integer",
+            "title": "N Long",
+            "description": "Bars alive on at least long_lifetime steps."
+          },
+          "mean_lifetime": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Lifetime"
+          },
+          "max_lifetime": {
+            "type": "integer",
+            "title": "Max Lifetime"
+          }
+        },
+        "type": "object",
+        "required": [
+          "n_bars",
+          "n_long",
+          "mean_lifetime",
+          "max_lifetime"
+        ],
+        "title": "ModuleSummaryOut"
+      },
+      "MorphismAnalysisConfig": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "morphism",
+            "title": "Kind",
+            "default": "morphism"
+          },
+          "epsilons": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Epsilons",
+            "description": "Fixed scales (edge lengths); one set of barcodes per scale."
+          },
+          "max_dimension": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Max Dimension",
+            "description": "Highest homology dimension.",
+            "default": 1
+          },
+          "normalization": {
+            "$ref": "#/components/schemas/NormalizationKind",
+            "description": "'none' or 'ideal_nadir' (a per-generation scaling would break the inclusions).",
+            "default": "none"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "epsilons"
+        ],
+        "title": "MorphismAnalysisConfig",
+        "description": "The morphism from the union zigzag to the zigzag of every candidate.\n\nBoth zigzags share ``VR(P_t)``; at ``R_t`` the union complex ``VR(P_{t-1} + P_t)`` is\nincluded in ``VR(R_t)``. The analysis keeps the barcodes of the two zigzags and of the\nimage of the morphism, and its kernel and cokernel at every generation."
+      },
+      "MorphismBarsOut": {
+        "properties": {
+          "epsilon": {
+            "type": "number",
+            "title": "Epsilon"
+          },
+          "dimension": {
+            "type": "integer",
+            "title": "Dimension"
+          },
+          "module": {
+            "$ref": "#/components/schemas/MorphismModule",
+            "description": "'union' (parents and survivors), 'image' (of the morphism) or 'rips' (every candidate)."
+          },
+          "n_generations": {
+            "type": "integer",
+            "title": "N Generations"
+          },
+          "n_steps": {
+            "type": "integer",
+            "title": "N Steps"
+          },
+          "bar": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Bar"
+          },
+          "birth": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Birth"
+          },
+          "death": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Death"
+          },
+          "birth_cause": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Birth Cause"
+          },
+          "death_cause": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Death Cause"
+          }
+        },
+        "type": "object",
+        "required": [
+          "epsilon",
+          "dimension",
+          "module",
+          "n_generations",
+          "n_steps",
+          "bar",
+          "birth",
+          "death",
+          "birth_cause",
+          "death_cause"
+        ],
+        "title": "MorphismBarsOut",
+        "description": "Bars of one module of the morphism, alive on steps [birth, death - 1] (step 2t is P_t,\nstep 2t - 1 is R_t)."
+      },
+      "MorphismBatchSummaryOut": {
+        "properties": {
+          "generation": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Generation"
+          },
+          "n_runs": {
+            "type": "integer",
+            "title": "N Runs"
+          },
+          "series": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QuartilesOut"
+            },
+            "type": "object",
+            "title": "Series",
+            "description": "Pointwise fields, per generation."
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/MorphismRunSummaryOut"
+            },
+            "type": "array",
+            "title": "Runs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generation",
+          "n_runs",
+          "series",
+          "runs"
+        ],
+        "title": "MorphismBatchSummaryOut"
+      },
+      "MorphismModule": {
+        "type": "string",
+        "enum": [
+          "union",
+          "image",
+          "rips"
+        ],
+        "title": "MorphismModule",
+        "description": "Zigzag modules of the morphism whose barcodes are kept."
+      },
+      "MorphismPointwiseOut": {
+        "properties": {
+          "epsilon": {
+            "type": "number",
+            "title": "Epsilon"
+          },
+          "dimension": {
+            "type": "integer",
+            "title": "Dimension"
+          },
+          "generation": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Generation"
+          },
+          "betti_p": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Betti P"
+          },
+          "betti_w": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Betti W"
+          },
+          "betti_c": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Betti C"
+          },
+          "rank": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Rank"
+          },
+          "kernel": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Kernel"
+          },
+          "kernel_parents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Kernel Parents",
+            "description": "Kernel classes that are features of P_{t-1}."
+          },
+          "kernel_survivors": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Kernel Survivors",
+            "description": "Kernel classes that live on as features of P_t."
+          },
+          "cokernel": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Cokernel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "epsilon",
+          "dimension",
+          "generation",
+          "betti_p",
+          "betti_w",
+          "betti_c",
+          "rank",
+          "kernel",
+          "kernel_parents",
+          "kernel_survivors",
+          "cokernel"
+        ],
+        "title": "MorphismPointwiseOut",
+        "description": "Per generation t: dimensions of H(P_t), H(W_t), H(C_t) and of the rank, kernel and\ncokernel of H(W_t) -> H(C_t) (W_t: parents and survivors; C_t: every candidate). The\nentries of generation 0 other than betti_p are 0."
+      },
+      "MorphismRunSummaryOut": {
+        "properties": {
+          "long_lifetime": {
+            "type": "integer",
+            "title": "Long Lifetime"
+          },
+          "modules": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModuleSummaryOut"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/MorphismModule"
+            },
+            "type": "object",
+            "title": "Modules"
+          },
+          "kernel_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kernel Share",
+            "description": "Share of the homology of W_t that the discarded offspring kill."
+          },
+          "cokernel_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cokernel Share",
+            "description": "Share of the homology of C_t that only exists with the discarded offspring."
+          },
+          "kernel_parents_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kernel Parents Share",
+            "description": "Share of the kernel made of features of the parents."
+          },
+          "mean_kernel": {
+            "type": "number",
+            "title": "Mean Kernel"
+          },
+          "mean_cokernel": {
+            "type": "number",
+            "title": "Mean Cokernel"
+          },
+          "mean_rank": {
+            "type": "number",
+            "title": "Mean Rank"
+          },
+          "run_index": {
+            "type": "integer",
+            "title": "Run Index"
+          }
+        },
+        "type": "object",
+        "required": [
+          "long_lifetime",
+          "modules",
+          "kernel_share",
+          "cokernel_share",
+          "kernel_parents_share",
+          "mean_kernel",
+          "mean_cokernel",
+          "mean_rank",
+          "run_index"
+        ],
+        "title": "MorphismRunSummaryOut"
+      },
+      "MorphismSummaryOut": {
+        "properties": {
+          "long_lifetime": {
+            "type": "integer",
+            "title": "Long Lifetime"
+          },
+          "modules": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModuleSummaryOut"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/MorphismModule"
+            },
+            "type": "object",
+            "title": "Modules"
+          },
+          "kernel_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kernel Share",
+            "description": "Share of the homology of W_t that the discarded offspring kill."
+          },
+          "cokernel_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cokernel Share",
+            "description": "Share of the homology of C_t that only exists with the discarded offspring."
+          },
+          "kernel_parents_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kernel Parents Share",
+            "description": "Share of the kernel made of features of the parents."
+          },
+          "mean_kernel": {
+            "type": "number",
+            "title": "Mean Kernel"
+          },
+          "mean_cokernel": {
+            "type": "number",
+            "title": "Mean Cokernel"
+          },
+          "mean_rank": {
+            "type": "number",
+            "title": "Mean Rank"
+          }
+        },
+        "type": "object",
+        "required": [
+          "long_lifetime",
+          "modules",
+          "kernel_share",
+          "cokernel_share",
+          "kernel_parents_share",
+          "mean_kernel",
+          "mean_cokernel",
+          "mean_rank"
+        ],
+        "title": "MorphismSummaryOut"
+      },
       "NSGA2Config": {
         "properties": {
           "name": {
@@ -4760,11 +5535,15 @@
                   },
                   {
                     "$ref": "#/components/schemas/ZigzagAnalysisConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MorphismAnalysisConfig"
                   }
                 ],
                 "discriminator": {
                   "propertyName": "kind",
                   "mapping": {
+                    "morphism": "#/components/schemas/MorphismAnalysisConfig",
                     "topology": "#/components/schemas/TopologyAnalysisConfig",
                     "zigzag": "#/components/schemas/ZigzagAnalysisConfig"
                   }
@@ -5177,11 +5956,15 @@
                   },
                   {
                     "$ref": "#/components/schemas/ZigzagAnalysisConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MorphismAnalysisConfig"
                   }
                 ],
                 "discriminator": {
                   "propertyName": "kind",
                   "mapping": {
+                    "morphism": "#/components/schemas/MorphismAnalysisConfig",
                     "topology": "#/components/schemas/TopologyAnalysisConfig",
                     "zigzag": "#/components/schemas/ZigzagAnalysisConfig"
                   }
