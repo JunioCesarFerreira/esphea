@@ -1,0 +1,99 @@
+# zzrips
+
+Streaming zigzag persistent homology over Z/2, built for Vietoris–Rips complexes of large point
+clouds whose points have lifespans, such as the populations of an evolutionary algorithm.
+
+A zigzag is a sequence of simplicial complexes `K_0, K_1, ..., K_{n-1}` where each complex contains
+the next one or is contained in it. zzrips returns its barcode: every bar is a homology class alive
+on the steps `birth .. death - 1` (`death == n_steps` when the class is alive at the end). On request
+it also returns zigzag representatives: one cycle per step, with consecutive cycles homologous in
+the larger of the two complexes.
+
+```python
+import numpy as np
+import zzrips
+
+points = np.random.default_rng(0).random((1000, 5))
+first = np.repeat(np.arange(10), 100)          # point i is present on the steps
+last = first + 3                               # first[i] .. last[i]
+barcode = zzrips.rips_zigzag(points, first, last, epsilon=0.3, max_dimension=1,
+                             representatives=5)  # the 5 longest bars per dimension
+barcode.dimension, barcode.birth, barcode.death  # one entry per bar
+barcode.representatives[0]                     # [Representative(start, end, simplices), ...]
+```
+
+`zzrips.zigzag(simplices, first, last, max_dimension)` takes explicit simplices with lifespans
+instead; a simplex may come back after it left. In both cases the simplices that leave between two
+steps are removed before the ones that arrive are inserted, so the zigzag passes through the
+intersection of the two complexes.
+
+Other options: `max_bytes` (memory budget, `MemoryBudgetExceededError` beyond it),
+`callback(step, n_steps)` (progress; return `True` to stop with `InterruptedError`). The GIL is
+released during the computation, so several zigzags can run in threads.
+
+## How it works
+
+**Streaming.** The zigzag is processed transition by transition: only the simplices of the current
+complex are held, so memory follows the largest complex of a step instead of the whole sequence
+(what a batch algorithm such as FastZigzag has to hold, twice). For a Rips zigzag the stream keeps
+the epsilon-graph of the live points; the points that arrive are joined to it with a kd-tree, and
+the new simplices are the cliques that contain an arriving point.
+
+**Engine.** For every dimension the engine keeps a basis of the chain group of the current complex:
+cycles of the live bars, boundaries, and the chains they bound. The bar cycles form a basis of
+homology compatible with the right filtration of Carlsson, de Silva and Morozov (2009): a bar born
+by an insertion takes the top order, one born by a removal the bottom order, and the basis only
+changes by adding a column to one of higher order. An insertion that kills a class kills the bar
+of highest order among those that sum to the class of its boundary; a removal that kills a class
+kills the one of lowest order among the cycles that contain the simplex.
+
+Removals are known in advance (they are the ends of the lifespans), and that is what makes them
+cheap: simplices are ordered by a key that grows with how soon they leave, and the columns are kept
+in echelon form for that order. The simplex that leaves next has the largest key of its
+dimension, so it is the lowest entry of at most one cycle and one chain, and no search is needed.
+When an insertion kills a class, its boundary replaces the dying cycle in the basis (it has
+coefficient one in the expansion), which keeps the boundaries as short as the boundaries of single
+simplices.
+
+**Exact shortcuts.** In a Rips complex at a large scale most top-dimensional simplices (triangles,
+for `max_dimension = 1`) do not change any reported homology. Three rules avoid most of the work,
+and none changes the barcode (the tests check it against the plain algorithm and Dionysus):
+
+* *cone certificate*: a top simplex `t` is left out when a live point `x`, adjacent to all of `t`
+  and staying at least as long, cones its boundary off with simplices `x + f` (`f` a facet of `t`)
+  that were processed before `t`. Then `d(t)` bounds in the kept simplices during the whole life
+  of `t`, so leaving `t` out changes no homology below the top dimension, naturally in the
+  inclusions;
+* *forgetting*: a top simplex whose boundary already bounds, and that leaves before every simplex
+  of the chain it bounds with, is never needed; it is dropped after the reduction;
+* *elementary expansions*: a simplex `s` inserted together with a coface `s + x` whose other facets
+  are present is a free face; the pair is inserted at once, without creating the cycle that the
+  coface would kill straight away.
+
+**Representatives.** A change of basis may add the cycle of a lower bar to the cycle of a higher
+one, which changes its class. To return zigzag representatives, a first pass records these
+changes; a second pass records the cycles of the requested bars and of the bars they depend on, and
+the history of each receiver is rewritten with the history of the giver. The tests check every
+representative by linear algebra: cycles, not boundaries, homologous in the larger complex from
+step to step, and with the right conditions at birth and death.
+
+## Building and testing
+
+The package builds with scikit-build-core and nanobind (C++20; libstdc++ is linked statically):
+
+```sh
+pip install ./zzrips          # or: uv pip install ./zzrips
+pytest zzrips/tests           # needs dionysus for the comparisons with Dionysus
+```
+
+## Limits
+
+* homology up to dimension 3 (simplices up to dimension 4), up to 2^20 steps and 2^32 live
+  simplices;
+* coefficients in Z/2 only;
+* the number of simplices of a step still grows quickly with the scale and the dimension of the
+  points; the budget stops a computation that would not fit.
+
+## License
+
+MIT.
