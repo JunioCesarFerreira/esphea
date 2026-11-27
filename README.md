@@ -83,6 +83,7 @@ benchmarks whose fronts have known, varied topologies:
 | Persistent homology    | Offline Vietoris–Rips barcodes, Betti curves, persistence summaries, bottleneck/Wasserstein distances and the Hausdorff stability baseline.                                                                            |
 | Zigzag persistence     | Features tracked across generations at fixed scales, births and deaths attributed to variation or selection, and representative niches/cycles when computational limits allow.                                         |
 | Niche trackers         | Three H₀ tracking heuristics compared with zigzag barcodes and experiment rankings.                                                                                                                                    |
+| Kept vs. discarded     | The morphism from the zigzag of parents and survivors to the zigzag of every candidate: features the discarded offspring kill or create per generation, and the barcode of the features both share.                    |
 | Across-run comparison  | Median and interquartile range of indicators and topological series, grouped by analysis configuration.                                                                                                                |
 
 Zigzag analyses support two middle complexes: `rips` uses all parents and offspring;
