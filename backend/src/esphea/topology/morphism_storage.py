@@ -25,7 +25,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from esphea.core.types import IntArray
-from esphea.topology.morphism import POINTWISE_FIELDS, Module, ModuleBars, MorphismResult
+from esphea.topology.morphism import POINTWISE_FIELDS, ModuleBars, MorphismModule, MorphismResult
 
 SCHEMA_VERSION = 1
 _META = "meta.json"
@@ -46,7 +46,7 @@ class MorphismResultWriter:
         self._scales: list[dict[str, Any]] = []
 
     @staticmethod
-    def _table(epsilon_index: int, bars: ModuleBars, module: Module | None) -> pa.Table:
+    def _table(epsilon_index: int, bars: ModuleBars, module: MorphismModule | None) -> pa.Table:
         n = len(bars.birth)
         columns: dict[str, Any] = {"epsilon_index": pa.array(np.full(n, epsilon_index), pa.int8())}
         if module is not None:
@@ -59,7 +59,7 @@ class MorphismResultWriter:
     def add_result(self, epsilon_index: int, result: MorphismResult) -> None:
         self._n_generations = result.n_generations
         self._scales.append({"epsilon": result.epsilon, "n_simplices": result.n_simplices})
-        for module in Module:
+        for module in MorphismModule:
             self._bars.append(self._table(epsilon_index, result.bars[module], module))
         assert result.diamond is not None
         self._diamond.append(self._table(epsilon_index, result.diamond, None))
@@ -117,7 +117,7 @@ class MorphismResultReader:
         if not 0 <= dimension <= self.max_dimension:
             raise KeyError(f"H{dimension} was not computed")
 
-    def bars(self, epsilon_index: int, module: Module, dimension: int) -> IntArray:
+    def bars(self, epsilon_index: int, module: MorphismModule, dimension: int) -> IntArray:
         """Bars of ``module`` as rows ``(birth, death)``, in steps of the original zigzag."""
         self._check(epsilon_index, dimension)
         table = pq.read_table(

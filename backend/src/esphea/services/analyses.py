@@ -44,7 +44,7 @@ from esphea.topology.config import (
 from esphea.topology.distances import diameter, nearest_neighbour_distances
 from esphea.topology.morphism import (
     POINTWISE_FIELDS,
-    Module,
+    MorphismModule,
     MorphismSummary,
     summarize_morphism,
 )
@@ -445,7 +445,7 @@ class AnalysisService:
         reader: MorphismResultReader, epsilon_index: int, dimension: int, long_lifetime: int
     ) -> MorphismSummary:
         try:
-            bars = {m: reader.bars(epsilon_index, m, dimension) for m in Module}
+            bars = {m: reader.bars(epsilon_index, m, dimension) for m in MorphismModule}
             pointwise = reader.pointwise(epsilon_index, dimension)
         except KeyError as exc:
             raise NotFoundError(str(exc.args[0])) from None

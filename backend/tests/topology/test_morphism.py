@@ -13,8 +13,8 @@ import zzrips
 from esphea.topology.config import MORPHISM_ANALYSIS, MorphismAnalysisConfig, parse_analysis_config
 from esphea.topology.morphism import (
     POINTWISE_FIELDS,
-    Module,
     ModuleBars,
+    MorphismModule,
     compute_morphism,
     diamond_lifespans,
     summarize_morphism,
@@ -77,7 +77,10 @@ def components(points: np.ndarray, epsilon: float) -> np.ndarray:
 def test_the_two_zigzags_are_the_union_and_the_rips_zigzags(seed: int) -> None:
     sequence = random_sequence(np.random.default_rng(seed))
     result = compute_morphism(sequence, 0.3, 1)
-    for middle, module in ((MiddleComplex.RIPS, Module.RIPS), (MiddleComplex.UNION, Module.UNION)):
+    for middle, module in (
+        (MiddleComplex.RIPS, MorphismModule.RIPS),
+        (MiddleComplex.UNION, MorphismModule.UNION),
+    ):
         want = zigzag_counter(sequence, 0.3, 1, middle)
         for d in (0, 1):
             assert bar_counter(result.bars[module], d) == want[d]
@@ -143,8 +146,8 @@ def test_the_image_is_the_rips_barcode_without_the_cokernel(seed: int) -> None:
     result = compute_morphism(sequence, 0.3, 1)
     for d in (0, 1):
         rips, image = (
-            bar_counter(result.bars[Module.RIPS], d),
-            bar_counter(result.bars[Module.IMAGE], d),
+            bar_counter(result.bars[MorphismModule.RIPS], d),
+            bar_counter(result.bars[MorphismModule.IMAGE], d),
         )
         lone = Counter(
             {(2 * t - 1, 2 * t): int(result.pointwise["cokernel"][d, t]) for t in range(1, 7)}
@@ -178,9 +181,9 @@ def test_a_hole_filled_by_a_discarded_offspring_is_in_the_kernel() -> None:
         "kernel_survivors": 1,  # ... which the survivors carry on
         "cokernel": 0,
     }
-    assert bar_counter(result.bars[Module.UNION], 1) == {(0, 3): 1}
-    assert bar_counter(result.bars[Module.IMAGE], 1) == {(0, 1): 1, (2, 3): 1}
-    assert bar_counter(result.bars[Module.RIPS], 1) == {(0, 1): 1, (2, 3): 1}
+    assert bar_counter(result.bars[MorphismModule.UNION], 1) == {(0, 3): 1}
+    assert bar_counter(result.bars[MorphismModule.IMAGE], 1) == {(0, 1): 1, (2, 3): 1}
+    assert bar_counter(result.bars[MorphismModule.RIPS], 1) == {(0, 1): 1, (2, 3): 1}
 
 
 def test_discarded_offspring_bridging_two_niches_and_alone() -> None:
@@ -193,9 +196,14 @@ def test_discarded_offspring_bridging_two_niches_and_alone() -> None:
     assert (h0["rank"], h0["kernel"], h0["cokernel"]) == (1, 1, 1)
     assert h0["kernel_parents"] == h0["kernel_survivors"] == 1
     # the image keeps both niches apart on P_0 and P_1, joined at R_1
-    assert bar_counter(result.bars[Module.UNION], 0) == {(0, 3): 2}
-    assert bar_counter(result.bars[Module.IMAGE], 0) == {(0, 3): 1, (0, 1): 1, (2, 3): 1}
-    assert bar_counter(result.bars[Module.RIPS], 0) == {(0, 3): 1, (0, 1): 1, (2, 3): 1, (1, 2): 1}
+    assert bar_counter(result.bars[MorphismModule.UNION], 0) == {(0, 3): 2}
+    assert bar_counter(result.bars[MorphismModule.IMAGE], 0) == {(0, 3): 1, (0, 1): 1, (2, 3): 1}
+    assert bar_counter(result.bars[MorphismModule.RIPS], 0) == {
+        (0, 3): 1,
+        (0, 1): 1,
+        (2, 3): 1,
+        (1, 2): 1,
+    }
 
 
 def test_diamond_lifespans() -> None:
@@ -221,7 +229,7 @@ def test_results_round_trip_and_summary(tmp_path: Path) -> None:
     assert reader.scales[1]["n_simplices"]["candidates"] > 0
     for index, result in enumerate(results):
         for d in (0, 1):
-            for module in Module:
+            for module in MorphismModule:
                 stored = reader.bars(index, module, d)
                 assert Counter(map(tuple, stored.tolist())) == bar_counter(result.bars[module], d)
             for name, values in reader.pointwise(index, d).items():
@@ -229,12 +237,12 @@ def test_results_round_trip_and_summary(tmp_path: Path) -> None:
     with pytest.raises(KeyError):
         reader.pointwise(0, 2)
 
-    bars = {m: reader.bars(1, m, 0) for m in Module}
+    bars = {m: reader.bars(1, m, 0) for m in MorphismModule}
     pointwise = reader.pointwise(1, 0)
     summary = summarize_morphism(bars, pointwise, 3)
-    assert summary.modules[Module.UNION].n_bars == len(bars[Module.UNION])
-    lifetimes = bars[Module.IMAGE][:, 1] - bars[Module.IMAGE][:, 0]
-    assert summary.modules[Module.IMAGE].n_long == np.count_nonzero(lifetimes >= 3)
+    assert summary.modules[MorphismModule.UNION].n_bars == len(bars[MorphismModule.UNION])
+    lifetimes = bars[MorphismModule.IMAGE][:, 1] - bars[MorphismModule.IMAGE][:, 0]
+    assert summary.modules[MorphismModule.IMAGE].n_long == np.count_nonzero(lifetimes >= 3)
     assert summary.kernel_share == pointwise["kernel"].sum() / pointwise["betti_w"][1:].sum()
     assert summary.mean_rank == pytest.approx(pointwise["rank"][1:].mean())
 

@@ -31,7 +31,7 @@ from esphea.api.topology_schemas import (
 from esphea.services.errors import NotFoundError
 from esphea.topology.clouds import NormalizationKind, PointCloudKind
 from esphea.topology.config import AnalysisConfig
-from esphea.topology.morphism import POINTWISE_FIELDS, Module
+from esphea.topology.morphism import POINTWISE_FIELDS, MorphismModule
 from esphea.topology.trackers import TrackerMethod
 from esphea.topology.zigzag import birth_cause_of, death_cause_of
 from esphea.topology.zigzag_storage import filter_bars
@@ -258,7 +258,7 @@ def get_morphism_bars(
     *,
     epsilon_index: Annotated[int, Query(ge=0)] = 0,
     dimension: Annotated[int, Query(ge=0, le=2)] = 0,
-    module: Module = Module.IMAGE,
+    module: MorphismModule = MorphismModule.IMAGE,
     min_lifetime: Annotated[int, Query(ge=1)] = 1,
 ) -> MorphismBarsOut:
     reader = service.morphism_results(analysis_id)

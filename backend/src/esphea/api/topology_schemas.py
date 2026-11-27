@@ -22,7 +22,7 @@ from esphea.services.analyses import (
 )
 from esphea.topology.config import AnalysisConfig, parse_analysis_config
 from esphea.topology.diagram import PersistenceDiagram
-from esphea.topology.morphism import Module, MorphismSummary
+from esphea.topology.morphism import MorphismModule, MorphismSummary
 from esphea.topology.storage import TopologyResultReader
 from esphea.topology.trackers import TrackerMethod
 from esphea.topology.zigzag import MiddleComplex
@@ -314,7 +314,7 @@ class MorphismBarsOut(BaseModel):
 
     epsilon: float
     dimension: int
-    module: Module = Field(
+    module: MorphismModule = Field(
         description="'union' (parents and survivors), 'image' (of the morphism) or 'rips' "
         "(every candidate)."
     )
@@ -356,7 +356,7 @@ class ModuleSummaryOut(BaseModel):
 
 class MorphismSummaryOut(BaseModel):
     long_lifetime: int
-    modules: dict[Module, ModuleSummaryOut]
+    modules: dict[MorphismModule, ModuleSummaryOut]
     kernel_share: float | None = Field(
         description="Share of the homology of W_t that the discarded offspring kill."
     )

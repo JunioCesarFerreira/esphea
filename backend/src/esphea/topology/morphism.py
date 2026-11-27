@@ -58,7 +58,7 @@ from esphea.topology.zigzag import (
 )
 
 
-class Module(StrEnum):
+class MorphismModule(StrEnum):
     """Zigzag modules of the morphism whose barcodes are kept."""
 
     UNION = "union"  # H(P_{t-1}) -> H(W_t) <- H(P_t)
@@ -119,7 +119,7 @@ class MorphismResult:
     epsilon: float
     n_generations: int
     max_dimension: int
-    bars: dict[Module, ModuleBars] = field(default_factory=dict)
+    bars: dict[MorphismModule, ModuleBars] = field(default_factory=dict)
     diamond: ModuleBars | None = None  # bars of Z, in its own steps
     # field -> array (dimension, generation)
     pointwise: dict[str, IntArray] = field(default_factory=dict)
@@ -225,10 +225,10 @@ def compute_morphism(
         max_dimension=max_dimension,
         diamond=z,
     )
-    result.bars[Module.UNION] = _module(union)
-    result.bars[Module.RIPS] = ModuleBars(z.dimension[meets], birth[meets], death[meets])
+    result.bars[MorphismModule.UNION] = _module(union)
+    result.bars[MorphismModule.RIPS] = ModuleBars(z.dimension[meets], birth[meets], death[meets])
     image = meets & ~lone
-    result.bars[Module.IMAGE] = ModuleBars(z.dimension[image], birth[image], death[image])
+    result.bars[MorphismModule.IMAGE] = ModuleBars(z.dimension[image], birth[image], death[image])
     result.pointwise = pointwise_counts(z, sequence.n_generations, max_dimension)
     for name, barcode in (("candidates", diamond), ("union", union)):
         stats = barcode.stats
@@ -257,7 +257,7 @@ class MorphismSummary:
     """
 
     long_lifetime: int
-    modules: dict[Module, ModuleSummary]
+    modules: dict[MorphismModule, ModuleSummary]
     kernel_share: float | None
     cokernel_share: float | None
     kernel_parents_share: float | None
@@ -271,7 +271,7 @@ def _share(part: float, whole: float) -> float | None:
 
 
 def summarize_morphism(
-    bars: dict[Module, IntArray], pointwise: dict[str, IntArray], long_lifetime: int
+    bars: dict[MorphismModule, IntArray], pointwise: dict[str, IntArray], long_lifetime: int
 ) -> MorphismSummary:
     """``bars``: rows ``(birth, death)`` per module; ``pointwise``: fields per generation."""
     modules = {}
