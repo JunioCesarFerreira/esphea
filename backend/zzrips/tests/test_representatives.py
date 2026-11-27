@@ -1,10 +1,13 @@
 """Representatives are zigzag representatives, checked by linear algebra over Z/2."""
 
+from functools import partial
+
 import numpy as np
 import pytest
 
 import zzrips
 from helpers import check_representative, evolutionary_lifespans, rips_simplices
+from zzrips import _core
 
 
 @pytest.mark.parametrize("seed", range(60))
@@ -32,6 +35,35 @@ def test_every_bar_gets_a_valid_representative(seed: int) -> None:
         points, first, last, epsilon, max_dim, n_steps=n_steps, representatives=every
     )
     assert sorted(full.representatives) == every
+    for i in every:
+        check_representative(
+            simplices,
+            n_steps,
+            int(full.dimension[i]),
+            int(full.birth[i]),
+            int(full.death[i]),
+            full.representatives[i],
+        )
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_representatives_stay_valid_when_the_boundaries_are_rebuilt(
+    seed: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(_core, "rips_zigzag", partial(_core.rips_zigzag, rebuild_ratio=0))
+    rng = np.random.default_rng(700 + seed)
+    n = int(rng.integers(8, 30))
+    first, last, n_steps = evolutionary_lifespans(rng, n, int(rng.integers(2, 7)))
+    points = rng.random((n, 2 + seed % 2))
+    max_dim = 1 + seed % 2
+    epsilon = float(rng.uniform(0.25, 0.5))
+    simplices = rips_simplices(points, first, last, epsilon, max_dim + 1)
+    barcode = zzrips.rips_zigzag(points, first, last, epsilon, max_dim, n_steps=n_steps)
+    every = list(range(len(barcode)))
+    full = zzrips.rips_zigzag(
+        points, first, last, epsilon, max_dim, n_steps=n_steps, representatives=every
+    )
+    assert full.stats["rebuilds"] == n_steps
     for i in every:
         check_representative(
             simplices,

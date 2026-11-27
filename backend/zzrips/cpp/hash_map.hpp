@@ -78,6 +78,11 @@ class KeyMap {
     return true;
   }
 
+  void clear() {
+    std::vector<Slot>().swap(slots_);
+    rehash(16);
+  }
+
   [[nodiscard]] size_t size() const { return size_; }
   [[nodiscard]] size_t bytes() const { return slots_.capacity() * sizeof(Slot); }
 

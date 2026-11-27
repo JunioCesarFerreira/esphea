@@ -1,6 +1,7 @@
 """Barcodes: agreement with Dionysus, internal consistency and input validation."""
 
 import threading
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -55,6 +56,41 @@ def test_larger_clouds_agree_with_dionysus(seed: int) -> None:
     want = dionysus_bars(simplices, n_steps, max_dim)
     got = zzrips.rips_zigzag(points, first, last, epsilon, max_dim, n_steps=n_steps)
     assert as_counter(got) == want
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_rebuilding_the_boundaries_at_every_step_changes_nothing(seed: int) -> None:
+    pytest.importorskip("dionysus")
+    points, first, last, n_steps, epsilon, max_dim = _case(2000 + seed)
+    simplices = rips_simplices(points, first, last, epsilon, max_dim + 1)
+    want = dionysus_bars(simplices, n_steps, max_dim)
+    for shortcuts in (True, False):
+        raw = _core.rips_zigzag(
+            np.ascontiguousarray(points, dtype=np.float64),
+            first.astype(np.int32),
+            last.astype(np.int32),
+            n_steps,
+            epsilon,
+            max_dim,
+            1 << 30,
+            [],
+            False,
+            None,
+            shortcuts,
+            rebuild_ratio=0,
+        )
+        assert raw["stats"]["rebuilds"] == n_steps
+        got = Counter(
+            zip(raw["dim"].tolist(), raw["birth"].tolist(), raw["death"].tolist(), strict=True)
+        )
+        assert got == want
+
+
+def test_rebuilds_are_rare_when_the_reductions_stay_cheap() -> None:
+    rng = np.random.default_rng(8)
+    first, last, n_steps = evolutionary_lifespans(rng, 200, 20)
+    barcode = zzrips.rips_zigzag(rng.random((200, 2)), first, last, 0.1, 1, n_steps=n_steps)
+    assert barcode.stats["rebuilds"] < n_steps // 2
 
 
 def test_shortcuts_are_taken_and_change_nothing() -> None:

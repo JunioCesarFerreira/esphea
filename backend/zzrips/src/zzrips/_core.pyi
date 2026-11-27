@@ -21,6 +21,7 @@ def rips_zigzag(
     events: bool,
     callback: Callable[[int, int], bool | None] | None,
     shortcuts: bool = True,
+    rebuild_ratio: int = 4,
 ) -> dict[str, Any]: ...
 def filtration_zigzag(
     vertices: NDArray[np.uint32],
@@ -33,4 +34,5 @@ def filtration_zigzag(
     track: list[int],
     events: bool,
     callback: Callable[[int, int], bool | None] | None,
+    rebuild_ratio: int = 4,
 ) -> dict[str, Any]: ...

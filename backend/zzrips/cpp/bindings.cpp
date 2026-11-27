@@ -54,6 +54,7 @@ nb::dict result(zzrips::ZigzagEngine& engine, const zzrips::RipsStats* rips) {
   stats["pairs"] = st.pairs;
   stats["forgotten"] = st.forgotten;
   stats["certified"] = st.certified;
+  stats["rebuilds"] = st.rebuilds;
   if (rips != nullptr) {
     stats["edges"] = rips->edges;
     stats["max_live_points"] = rips->max_live_points;
@@ -79,13 +80,14 @@ using SizeArray = nb::ndarray<const uint8_t, nb::ndim<1>, nb::c_contig, nb::devi
 
 nb::dict rips_zigzag(Points points, Steps first, Steps last, int32_t n_steps, double epsilon,
                      int max_dim, uint64_t max_bytes, std::vector<int64_t> track,
-                     bool events, nb::object callback, bool shortcuts) {
+                     bool events, nb::object callback, bool shortcuts, uint64_t rebuild_ratio) {
   const size_t n = points.shape(0);
   if (first.shape(0) != n || last.shape(0) != n)
     throw std::invalid_argument("points, first and last must have the same length");
   zzrips::ZigzagEngine engine(max_dim, max_bytes);
   engine.track(std::move(track));
   engine.record_events(events);
+  engine.set_rebuild_ratio(rebuild_ratio);
   auto on_step = step_callback(callback, n_steps);
   zzrips::RipsStream stream(points.data(), n, points.shape(1), first.data(), last.data(), n_steps,
                             epsilon, max_dim + 1, shortcuts);
@@ -98,7 +100,8 @@ nb::dict rips_zigzag(Points points, Steps first, Steps last, int32_t n_steps, do
 
 nb::dict filtration_zigzag(VertexArray vertices, SizeArray sizes, Steps first, Steps last,
                            int32_t n_steps, int max_dim, uint64_t max_bytes,
-                           std::vector<int64_t> track, bool events, nb::object callback) {
+                           std::vector<int64_t> track, bool events, nb::object callback,
+                           uint64_t rebuild_ratio) {
   const size_t n = sizes.shape(0);
   if (first.shape(0) != n || last.shape(0) != n)
     throw std::invalid_argument("sizes, first and last must have the same length");
@@ -109,6 +112,7 @@ nb::dict filtration_zigzag(VertexArray vertices, SizeArray sizes, Steps first, S
   zzrips::ZigzagEngine engine(max_dim, max_bytes);
   engine.track(std::move(track));
   engine.record_events(events);
+  engine.set_rebuild_ratio(rebuild_ratio);
   auto on_step = step_callback(callback, n_steps);
   {
     nb::gil_scoped_release release;
@@ -133,7 +137,9 @@ NB_MODULE(_core, m) {
     }
   });
   m.def("rips_zigzag", &rips_zigzag, "points"_a, "first"_a, "last"_a, "n_steps"_a, "epsilon"_a,
-        "max_dim"_a, "max_bytes"_a, "track"_a, "events"_a, "callback"_a.none(), "shortcuts"_a = true);
+        "max_dim"_a, "max_bytes"_a, "track"_a, "events"_a, "callback"_a.none(), "shortcuts"_a = true,
+        "rebuild_ratio"_a = 4);
   m.def("filtration_zigzag", &filtration_zigzag, "vertices"_a, "sizes"_a, "first"_a, "last"_a,
-        "n_steps"_a, "max_dim"_a, "max_bytes"_a, "track"_a, "events"_a, "callback"_a.none());
+        "n_steps"_a, "max_dim"_a, "max_bytes"_a, "track"_a, "events"_a, "callback"_a.none(),
+        "rebuild_ratio"_a = 4);
 }

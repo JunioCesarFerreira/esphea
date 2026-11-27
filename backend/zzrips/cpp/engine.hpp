@@ -30,6 +30,12 @@
 //              that contain s receive z. Otherwise the shortest chain c that contains s is added
 //              (with its boundary) to the others that do: removing s leaves the boundary b of c a
 //              cycle that no longer bounds, a bar is born with b as its cycle (bottom order).
+//
+// Over many steps the chains accumulate the cycles they receive and the reductions slow down
+// (by an order of magnitude on long evolutionary runs). The Boundary and Chain columns carry no
+// bar, so any basis of the boundaries with their chains will do: from time to time they are
+// computed afresh for the current complex, and the Cycle columns are settled again among them
+// (receiving boundaries does not change their classes). See maybe_rebuild.
 #pragma once
 
 #include <algorithm>
@@ -37,6 +43,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "hash_map.hpp"
@@ -70,6 +77,7 @@ struct EngineStats {
   uint64_t pairs = 0;             // elementary expansions inserted at once
   uint64_t forgotten = 0;         // top-dimensional simplices found unnecessary after reduction
   uint64_t certified = 0;         // top-dimensional simplices left out by the caller
+  uint64_t rebuilds = 0;          // fresh computations of the boundaries (see maybe_rebuild)
 }; 
 
 // Cycles of the tracked bars, recorded at the end of every step in which they changed.
@@ -116,6 +124,10 @@ class ZigzagEngine {
 
   void set_external_bytes(uint64_t bytes) { external_bytes_ = bytes; }
 
+  // Work of the reductions between two rebuilds, in multiples of the cost of a rebuild (see
+  // maybe_rebuild); 0 rebuilds at every step (for tests).
+  void set_rebuild_ratio(uint64_t ratio) { rebuild_ratio_ = ratio; }
+
   [[nodiscard]] int top_dim() const { return top_dim_; }
 
   // Records a top-dimensional simplex that the caller left out instead of inserting it.
@@ -138,6 +150,7 @@ class ZigzagEngine {
     while (!bd_.empty()) {
       const uint32_t c = ez_[dim - 1].find(bd_.back());
       if (c == NONE) throw std::logic_error("zzrips: boundary outside the cycle space");
+      work_ += bd_.size() + cols_[c].e.size();
       symdiff(bd_, cols_[c].e, tmp_);
       bd_.swap(tmp_);
       ++stats_.column_additions;
@@ -235,6 +248,8 @@ class ZigzagEngine {
   // End of the transition into `step`: the bars born in it that are still alive get their ids,
   // snapshots of the tracked cycles, memory check.
   void end_step(int32_t step) {
+    step_ = step;
+    maybe_rebuild();
     for (uint32_t c : born_) {
       if (cols_[c].bar != PENDING) continue;  // died in the step, or already numbered
       const auto id = static_cast<uint32_t>(bars_.size());
@@ -348,6 +363,7 @@ class ZigzagEngine {
 
   // cols_[x] += cols_[y] (entries only).
   void xor_column(uint32_t x, uint32_t y) {
+    work_ += cols_[x].e.size() + cols_[y].e.size();
     symdiff(cols_[x].e, cols_[y].e, scratch_);
     set_entries(x, scratch_);
     ++stats_.column_additions;
@@ -434,6 +450,7 @@ class ZigzagEngine {
   // w_ = sum of the chains of boundaries_used_.
   void sum_chains() {
     w_.clear();
+    for (uint32_t b : boundaries_used_) work_ += cols_[cols_[b].partner].e.size();
     if (boundaries_used_.size() <= 4) {
       for (uint32_t b : boundaries_used_) {
         const auto& chain = cols_[cols_[b].partner].e;
@@ -537,6 +554,98 @@ class ZigzagEngine {
     }
   }
 
+  // Amortized rebuild: the boundaries are computed afresh when the work of the reductions since the
+  // last rebuild reaches rebuild_ratio_ times the estimated cost of a rebuild, so rebuilds take a
+  // bounded share of the time, and happen often only when the reductions become expensive. The
+  // rule only depends on the operations, so that the two passes of the representatives agree.
+  static constexpr uint64_t REBUILD_OVERHEAD = 32;  // per simplex: lookups of the facets etc.
+
+  void maybe_rebuild() {
+    const uint64_t estimate = store_.size() * (rebuild_cost_ + REBUILD_OVERHEAD);
+    if (work_ - work_at_rebuild_ < rebuild_ratio_ * estimate) return;
+    const uint64_t before = work_;
+    rebuild();
+    if (store_.size() > 0) rebuild_cost_ = (work_ - before) / store_.size();
+    work_at_rebuild_ = work_;
+    ++stats_.rebuilds;
+  }
+
+  // Replaces the Boundary and Chain columns by those of a fresh reduction of the current complex,
+  // then settles the Cycle columns among them. Cycle and Boundary columns still span the cycles,
+  // the boundaries are still those of their chains, and Cycle columns only receive boundaries or
+  // Cycle columns of lower order (recorded as usual), so bars and their classes are unchanged.
+  void rebuild() {
+    std::vector<uint32_t> cycles;
+    for (uint32_t c = 0; c < cols_.size(); ++c) {
+      Column& col = cols_[c];
+      if (col.kind == Kind::Cycle) {
+        col.pivoted = false;
+        cycles.push_back(c);
+      } else if (col.kind != Kind::Free) {
+        col.prev = col.next = NONE;
+        free_column(c);
+      }
+    }
+    for (int d = 0; d <= top_dim_; ++d) {
+      ez_[d].clear();
+      chains_[d].clear();
+    }
+    // Simplices in order of dimension, then of insertion, as a fresh stream would bring them.
+    std::vector<std::pair<uint64_t, uint32_t>> order;
+    order.reserve(store_.size());
+    for (const auto& bucket : buckets_)
+      for (uint32_t slot : bucket) {
+        const SimplexRecord& r = store_[slot];
+        if (r.dim > 0)
+          order.emplace_back((static_cast<uint64_t>(r.dim) << 40) | (r.key & (MAX_INSERTIONS - 1)),
+                             slot);
+      }
+    std::sort(order.begin(), order.end());
+    for (const auto& [rank, slot] : order) {
+      const SimplexRecord& r = store_[slot];
+      const uint64_t key = r.key;
+      const int dim = r.dim;
+      facet_keys(r);
+      bd_ = facets_;
+      boundaries_used_.clear();
+      while (!bd_.empty()) {
+        const uint32_t c = ez_[dim - 1].find(bd_.back());
+        if (c == NONE) break;
+        work_ += bd_.size() + cols_[c].e.size();
+        symdiff(bd_, cols_[c].e, tmp_);
+        bd_.swap(tmp_);
+        boundaries_used_.push_back(c);
+      }
+      if (bd_.empty()) continue;  // a cycle: the Cycle columns and boundaries already span them
+      sum_chains();
+      w_.insert(std::lower_bound(w_.begin(), w_.end(), key), key);
+      const uint32_t b = alloc(dim - 1, Kind::Boundary);
+      set_entries(b, bd_);
+      const uint32_t chain = alloc(dim, Kind::Chain);
+      set_entries(chain, w_);
+      cols_[chain].partner = b;
+      cols_[b].partner = chain;
+      file_chain(chain);
+      ez_[dim - 1].insert(low(b), b);
+      cols_[b].pivoted = true;
+    }
+    std::sort(cycles.begin(), cycles.end(),
+              [this](uint32_t a, uint32_t b) { return cols_[a].order < cols_[b].order; });
+    for (uint32_t c : cycles) settle_cycle_space(cols_[c].dim, c);
+  }
+
+  // facets_ = keys of the facets of a live simplex, increasing.
+  void facet_keys(const SimplexRecord& r) {
+    facets_.clear();
+    uint32_t face[MAX_VERTICES];
+    for (int skip = 0; skip <= r.dim; ++skip) {
+      for (int i = 0, j = 0; i <= r.dim; ++i)
+        if (i != skip) face[j++] = r.v[i];
+      facets_.push_back(store_.key(store_.find(face, r.dim - 1)));
+    }
+    std::sort(facets_.begin(), facets_.end());
+  }
+
   void remove_one(uint32_t slot, int32_t step) {
     step_ = step;
     const int dim = store_[slot].dim;
@@ -622,6 +731,10 @@ class ZigzagEngine {
   uint64_t max_bytes_;
   uint64_t external_bytes_ = 0;
   uint64_t ops_ = 0;
+  uint64_t work_ = 0;              // entries visited by the reductions (see maybe_rebuild)
+  uint64_t work_at_rebuild_ = 0;
+  uint64_t rebuild_cost_ = 16;     // entries visited per simplex by the last rebuild
+  uint64_t rebuild_ratio_ = 4;
   int32_t step_ = 0;
   bool record_events_ = false;
   std::vector<int32_t> events_;
