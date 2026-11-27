@@ -50,10 +50,14 @@ class RipsStream {
     pos_.resize(n);
   }
 
-  // Streams the whole zigzag into the engine; on_step(k) runs after every step.
+  // Streams the whole zigzag into the engine; on_step(k) runs after every step, and also during
+  // long steps (with the last finished step), so that a stop request is not delayed by them.
   void run(ZigzagEngine& engine, const std::function<void(int32_t)>& on_step) {
+    engine_ = &engine;
+    poll_ = &on_step;
     std::vector<uint32_t> leaving;
     for (int32_t k = 0; k < n_steps_; ++k) {
+      finished_ = k - 1;
       if (k > 0) {
         engine.remove_expiring(k);
         leaving.clear();
@@ -138,6 +142,7 @@ class RipsStream {
       for (size_t i = 0; i < b.size(); i += d + 1) {
         int32_t last = last_[b[i]];
         for (int j = 1; j <= d; ++j) last = std::min(last, last_[b[i + j]]);
+        tick();
         if (shortcuts_) {
           if (engine.contains(b.data() + i, d)) continue;  // inserted with a face
           if (d < top_dim_ && insert_with_coface(engine, b.data() + i, d, last, k)) continue;
@@ -151,6 +156,14 @@ class RipsStream {
         engine.insert(b.data() + i, d, last, k);
       }
     }
+  }
+
+  // Every 2^20 simplices of a step: memory check (the batch of a step can be large) and poll.
+  void tick() {
+    if ((++work_ & 0xfffff) != 0) return;
+    engine_->set_external_bytes(bytes());
+    engine_->check_budget();
+    if (finished_ >= 0) (*poll_)(finished_);
   }
 
   // Inserts the new simplex s (dimension d below the top) together with a coface s + x whose other
@@ -262,6 +275,7 @@ class RipsStream {
       uint32_t sorted[MAX_VERTICES];
       with_point(clique_ + 1, size - 1, MAX_VERTICES, clique_[0], sorted);
       batch_[size].insert(batch_[size].end(), sorted, sorted + size + 1);
+      tick();
       if (size < top_dim_) {
         std::vector<uint32_t>& next = cand_[size];
         next.clear();
@@ -311,6 +325,10 @@ class RipsStream {
   std::vector<uint32_t> cand_[MAX_VERTICES];
   uint32_t clique_[MAX_VERTICES] = {};
   RipsStats stats_;
+  ZigzagEngine* engine_ = nullptr;
+  const std::function<void(int32_t)>* poll_ = nullptr;
+  int32_t finished_ = -1;  // last finished step
+  uint64_t work_ = 0;
 };
 
 }  // namespace zzrips

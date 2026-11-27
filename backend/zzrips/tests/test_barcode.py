@@ -187,3 +187,19 @@ def test_threads_run_concurrently_with_the_same_result() -> None:
     for t in threads:
         t.join()
     assert all(r == reference for r in results)
+
+
+def test_a_long_step_checks_the_budget_and_polls_while_it_runs() -> None:
+    rng = np.random.default_rng(11)
+    n = 1500
+    points = rng.random((n, 3))
+    first = np.r_[np.zeros(n // 2), np.ones(n - n // 2)].astype(np.int32)
+    last = np.full(n, 1, np.int32)
+    with pytest.raises(zzrips.MemoryBudgetExceededError):
+        zzrips.rips_zigzag(points, first, last, 0.6, 1, max_bytes=8 << 20)
+    polls: list[int] = []
+    with pytest.raises(InterruptedError):
+        zzrips.rips_zigzag(
+            points, first, last, 0.6, 1, callback=lambda s, n: polls.append(s) or len(polls) > 1
+        )
+    assert polls[:2] == [0, 0]  # the second call came from inside step 1

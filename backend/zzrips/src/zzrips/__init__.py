@@ -46,8 +46,8 @@ MemoryBudgetExceededError = _core.MemoryBudgetExceededError
 """Raised (a ``MemoryError``) when a computation would need more than ``max_bytes``."""
 
 Callback = Callable[[int, int], bool | None]
-"""Called as ``callback(step, n_steps)`` after every step; returning True stops the computation
-with ``InterruptedError``."""
+"""Called as ``callback(step, n_steps)`` after every step, and during long steps with the last
+finished step; returning True stops the computation with ``InterruptedError``."""
 
 
 @dataclass(frozen=True, slots=True)
