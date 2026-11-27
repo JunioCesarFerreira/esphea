@@ -62,6 +62,16 @@ the pivots follow the insertion order as in ordinary persistence and the reducti
 class, its boundary replaces the dying cycle in the basis (it has coefficient one in the
 expansion), which keeps the boundaries as short as the boundaries of single simplices.
 
+**Rebuilds.** Over a long zigzag the chains accumulate the cycles they receive when classes die
+by removals, and the reductions slow down (by an order of magnitude after a few dozen generations
+of a dense many-objective run). The boundaries and their chains carry no bar, so any basis of them
+will do: when the work of the reductions since the last rebuild reaches four times the estimated
+cost of a rebuild, they are computed afresh for the current complex, and the bar cycles are settled
+among them (receiving boundaries does not change their classes). Rebuilds take a bounded share of
+the time, and the rule only depends on the operations, so the two passes of the representatives
+agree. Bars born and killed within one transition (alive on no step) are never stored: in dense
+Rips zigzags they outnumber the bars by two orders of magnitude.
+
 **Exact shortcuts.** In a Rips complex at a large scale most top-dimensional simplices (triangles,
 for `max_dimension = 1`) do not change any reported homology. Three rules avoid most of the work,
 and none changes the barcode (the tests check it against the plain algorithm and Dionysus):
@@ -94,6 +104,13 @@ Measured on one core (the bars are identical to Dionysus' fast zigzag in every c
 | same run; H1, all candidates, 2 × spacing | 4.7 M | 2.2 s, 22 MB | 33 s, 3.6 GB |
 | same run; H2, union, 2 × spacing | 3.5 M | 1.8 s, 31 MB | 28 s, 2.8 GB |
 | DTLZ2, 10 objectives, NSGA-III, 108 116 individuals over 150 generations; H1, union, 1.4 × spacing | 3.6 M | 100 s, 56 MB | 906 s, 2.6 GB |
+
+Dense scales with H2 are the hardest case: on an NSGA-III run with five objectives (population
+1 820, 220 220 individuals over 120 generations, every candidate in the middle complexes, up to 2.8 M
+live simplices), the barcode of H0–H2 at a scale where a point has 56 neighbours on average takes
+about 30 minutes and 1 GB, and the representatives as much again. Without the rebuilds the same
+zigzag slowed down to 100 s per step; without dropping the bars alive on no step (100 M of them) it
+did not fit in 2 GiB.
 
 Memory follows the largest complex of a step. Time follows the work of the reductions, which is
 small away from the scale where the complexes start to percolate and grows steeply around it,

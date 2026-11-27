@@ -487,7 +487,10 @@ records why they were skipped only when they alone exceed the memory budget.
 scales are 1, 1.5 and 2 × the median nearest-neighbour spacing of the _population_ `P_t` (the
 spacing of `R_t` is dominated by offspring next to their parents and would isolate every
 individual). With many objectives distances concentrate, and the number of simplices of a step
-grows steeply with the scale: prefer scales close to the spacing.
+grows steeply with the scale: prefer scales close to the spacing. The hardest case measured, H₀–H₂
+with every candidate in `R_t` on a five-objective NSGA-III run (population 1 820, 120 generations)
+at a scale where a point has 56 neighbours on average, takes about an hour and 1 GB with the
+representatives (2.8 M live simplices).
 
 **Batches.** The same analysis can be queued for every finished run of an experiment; the batch
 summary gives the median and quartiles across runs of the Betti numbers and of births and deaths
