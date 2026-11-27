@@ -15,20 +15,21 @@
 // births on backward arrows the bottom one, and the basis is only changed by adding a column to a
 // column of higher order (Boundary columns are below every Cycle column).
 //
-// Simplices are ordered by a key that grows with how soon they leave (see make_key). Two echelon
-// structures hold per dimension: the Cycle and Boundary columns have distinct lowest entries (the
-// largest key), and so do the Chain columns. The simplex removed next has the largest key of its
-// dimension, so it is the lowest entry of at most one cycle-space column and one chain: a removal
-// costs no search, which is where the advance knowledge of the removals is used.
+// Simplices are ordered by a key that grows with how soon they leave (see make_key). The Cycle and
+// Boundary columns of a dimension are in echelon form: distinct lowest entries (the largest key).
+// Chains are only filed by lowest entry. The simplex removed next has the largest key of its
+// dimension, so it is the lowest entry of at most one cycle-space column and of exactly the chains
+// that contain it: a removal costs no search, which is where the advance knowledge of the removals
+// is used, and chains need no echelon form (which would cascade additions through them).
 //
 //   insert s:  reduce d(s) in the cycle space. If it is a boundary, s + (chains of the boundaries
 //              used) is a new cycle: a bar is born (top order). Otherwise the class of d(s) is the
 //              sum of the bar classes J used: the bar of J with the highest order dies, its column
 //              becomes the boundary d(s + chains), paired with that new chain.
-//   remove s:  if s is in a Cycle column z, the bar of z dies (backward arrow) after the chain that
-//              contains s, if any, is replaced by its sum with z. Otherwise s is in the chain c of
-//              a boundary b: removing s leaves b a cycle that no longer bounds, a bar is born with
-//              b as its cycle (bottom order).
+//   remove s:  if s is in a Cycle column z, the bar of z dies (backward arrow) after the chains
+//              that contain s receive z. Otherwise the shortest chain c that contains s is added
+//              (with its boundary) to the others that do: removing s leaves the boundary b of c a
+//              cycle that no longer bounds, a bar is born with b as its cycle (bottom order).
 #pragma once
 
 #include <algorithm>
@@ -172,7 +173,8 @@ class ZigzagEngine {
       set_entries(chain, w_);
       cols_[chain].partner = b;
       cols_[b].partner = chain;
-      settle_chain(dim, chain);
+      file_chain(chain);
+      settle_cycle_space(dim - 1, b);
     } else {  // s creates a cycle: s + (chains of the boundaries used)
       sum_chains();
       w_.insert(std::lower_bound(w_.begin(), w_.end(), key), key);
@@ -207,7 +209,8 @@ class ZigzagEngine {
     set_entries(chain, w_);
     cols_[chain].partner = b;
     cols_[b].partner = chain;
-    settle_chain(p + 1, chain);
+    file_chain(chain);
+    settle_cycle_space(p, b);
     ++stats_.pairs;
     if ((++ops_ & 0xffff) == 0) check_budget();
   }
@@ -256,7 +259,7 @@ class ZigzagEngine {
                          sizeof(uint64_t) +
                      snapshots_.vertices.capacity() * sizeof(uint32_t) +
                      events_.capacity() * sizeof(int32_t);
-    for (int d = 0; d <= top_dim_; ++d) total += ez_[d].bytes() + ec_[d].bytes();
+    for (int d = 0; d <= top_dim_; ++d) total += ez_[d].bytes() + chains_[d].bytes();
     return total;
   }
 
@@ -277,9 +280,12 @@ class ZigzagEngine {
     int64_t order = 0;        // Cycle columns
     uint32_t partner = NONE;  // Boundary: its chain; Chain: its boundary
     uint32_t bar = NONE;      // Cycle columns of a reported dimension
+    uint64_t filed = 0;        // Chain columns: the lowest entry they are filed under
+    uint32_t prev = NONE;      // Chain columns filed under the same lowest entry
+    uint32_t next = NONE;
     int8_t dim = 0;
     Kind kind = Kind::Free;
-    bool pivoted = false;  // registered in the echelon structure of its kind
+    bool pivoted = false;  // Cycle and Boundary columns: registered in the echelon form
     bool dirty = false;
   };
 
@@ -329,7 +335,42 @@ class ZigzagEngine {
   void add_column(uint32_t x, uint32_t y) {
     xor_column(x, y);
     if (cols_[x].kind == Kind::Boundary && cols_[y].kind == Kind::Boundary)
-      xor_column(cols_[x].partner, cols_[y].partner);
+      add_to_chain(cols_[x].partner, cols_[y].partner);
+  }
+
+  // chain c += column y (another chain, or a cycle), filed again under its new lowest entry.
+  void add_to_chain(uint32_t c, uint32_t y) {
+    unfile_chain(c);
+    xor_column(c, y);
+    file_chain(c);
+  }
+
+  void file_chain(uint32_t c) {
+    const int p = cols_[c].dim;
+    const uint64_t l = low(c);
+    const uint32_t head = chains_[p].find(l);
+    cols_[c].filed = l;
+    cols_[c].prev = NONE;
+    cols_[c].next = head;
+    if (head == NONE) {
+      chains_[p].insert(l, c);
+    } else {
+      cols_[head].prev = c;
+      chains_[p].assign(l, c);
+    }
+  }
+
+  void unfile_chain(uint32_t c) {
+    Column& col = cols_[c];
+    const int p = col.dim;
+    if (col.prev != NONE)
+      cols_[col.prev].next = col.next;
+    else if (col.next != NONE)
+      chains_[p].assign(col.filed, col.next);
+    else
+      chains_[p].erase(col.filed);
+    if (col.next != NONE) cols_[col.next].prev = col.prev;
+    col.prev = col.next = NONE;
   }
 
   uint64_t low(uint32_t c) const { return cols_[c].e.back(); }
@@ -414,6 +455,7 @@ class ZigzagEngine {
     col.order = 0;
     col.partner = NONE;
     col.bar = NONE;
+    col.prev = col.next = NONE;
     col.pivoted = false;
     col.dirty = false;
     return c;
@@ -437,8 +479,8 @@ class ZigzagEngine {
 
   // Registers a Cycle or Boundary column, adding columns until its lowest entry is free. A column
   // may only receive a column of lower order: Boundary columns are the lowest, and of two
-  // boundaries the one whose chain has the lower lowest entry is added to the other, which keeps
-  // the lowest entries of the chains unchanged.
+  // boundaries the one whose chain has the lower lowest entry is added to the other, which mostly
+  // keeps the lowest entries of the chains (they are filed again when they change).
   void settle_cycle_space(int p, uint32_t x) {
     while (true) {
       const uint64_t l = low(x);
@@ -472,51 +514,42 @@ class ZigzagEngine {
     }
   }
 
-  // Registers a Chain column; chains with the same lowest entry are added (with their boundaries),
-  // and the boundary is settled afterwards if it changed or was not registered.
-  void settle_chain(int p, uint32_t c) {
-    const uint32_t b = cols_[c].partner;
-    while (true) {
-      const uint64_t l = low(c);
-      const uint32_t w = ec_[p].find(l);
-      if (w == NONE) {
-        ec_[p].insert(l, c);
-        cols_[c].pivoted = true;
-        break;
-      }
-      unpivot_cycle_space(b);
-      xor_column(c, w);
-      xor_column(b, cols_[w].partner);
-    }
-    if (!cols_[b].pivoted) settle_cycle_space(p - 1, b);
-  }
-
   void remove_one(uint32_t slot, int32_t step) {
     step_ = step;
     const int dim = store_[slot].dim;
     const uint64_t key = store_.key(slot);
-    const uint32_t c = ec_[dim].find(key);
+    holding_.clear();  // the chains that contain s
+    for (uint32_t c = chains_[dim].find(key); c != NONE; c = cols_[c].next) holding_.push_back(c);
     const uint32_t z = ez_[dim].find(key);
-    if (z != NONE) {
+    if (z != NONE) {  // s is on a cycle: take it out of the chains with that cycle, the bar dies
       if (cols_[z].kind != Kind::Cycle)
         throw std::logic_error("zzrips: a removed simplex has a coface");
-      if (c != NONE) {  // take s out of the chain by adding the cycle to it
-        ec_[dim].erase(key);
-        cols_[c].pivoted = false;
-        xor_column(c, z);
-        settle_chain(dim, c);
-      }
+      for (uint32_t c : holding_) add_to_chain(c, z);
       ez_[dim].erase(key);
+      cols_[z].pivoted = false;
       end_bar(z, step);
       free_column(z);
-    } else if (c != NONE) {  // the boundary of the chain stops bounding: backward birth
-      ec_[dim].erase(key);
-      const uint32_t b = cols_[c].partner;
-      free_column(c);
-      cols_[b].kind = Kind::Cycle;
-      cols_[b].partner = NONE;
-      cols_[b].order = --bottom_;
-      new_bar(dim - 1, step, b);
+    } else if (!holding_.empty()) {  // the boundary of a chain stops bounding: backward birth
+      uint32_t c0 = holding_[0];
+      for (uint32_t c : holding_)
+        if (cols_[c].e.size() < cols_[c0].e.size()) c0 = c;
+      const uint32_t b0 = cols_[c0].partner;
+      moved_.clear();
+      for (uint32_t c : holding_) {
+        if (c == c0) continue;
+        add_to_chain(c, c0);
+        const uint32_t b = cols_[c].partner;
+        unpivot_cycle_space(b);
+        xor_column(b, b0);
+        moved_.push_back(b);
+      }
+      unfile_chain(c0);
+      free_column(c0);
+      cols_[b0].kind = Kind::Cycle;
+      cols_[b0].partner = NONE;
+      cols_[b0].order = --bottom_;
+      new_bar(dim - 1, step, b0);
+      for (uint32_t b : moved_) settle_cycle_space(dim - 1, b);
     } else {
       throw std::logic_error("zzrips: a removed simplex is in no column");
     }
@@ -581,7 +614,7 @@ class ZigzagEngine {
   std::vector<Column> cols_;
   std::vector<uint32_t> free_cols_;
   std::array<KeyMap, MAX_DIM + 1> ez_;  // cycle space: lowest entry -> Cycle/Boundary column
-  std::array<KeyMap, MAX_DIM + 1> ec_;  // chains: lowest entry -> Chain column
+  std::array<KeyMap, MAX_DIM + 1> chains_;  // lowest entry -> first chain filed under it
 
   std::vector<Bar> bars_;
   std::vector<uint32_t> bar_col_;
@@ -591,7 +624,7 @@ class ZigzagEngine {
   EngineStats stats_;
 
   std::vector<uint64_t> bd_, facets_, tmp_, w_, scratch_;
-  std::vector<uint32_t> cycles_used_, boundaries_used_;
+  std::vector<uint32_t> cycles_used_, boundaries_used_, holding_, moved_;
 };
 
 }  // namespace zzrips
