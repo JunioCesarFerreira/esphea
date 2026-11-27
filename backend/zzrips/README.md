@@ -81,6 +81,23 @@ the history of each receiver is rewritten with the history of the giver. The tes
 representative by linear algebra: cycles, not boundaries, homologous in the larger complex from
 step to step, and with the right conditions at birth and death.
 
+## Performance
+
+Measured on one core (the bars are identical to Dionysus' fast zigzag in every case):
+
+| zigzag | simplices | zzrips | Dionysus |
+| --- | --- | --- | --- |
+| DTLZ2, 5 objectives, NSGA-II, 42 612 individuals over 200 generations; H1, union, 4 × spacing | 18.8 M | 11.7 s, 35 MB | 148 s, 13.5 GB |
+| same run; H1, all candidates, 2 × spacing | 4.7 M | 2.2 s, 22 MB | 33 s, 3.6 GB |
+| same run; H2, union, 2 × spacing | 3.5 M | 1.8 s, 31 MB | 28 s, 2.8 GB |
+| DTLZ2, 10 objectives, NSGA-III, 108 116 individuals over 150 generations; H1, union, 1.4 × spacing | 3.6 M | 100 s, 56 MB | 906 s, 2.6 GB |
+
+Memory follows the largest complex of a step. Time follows the work of the reductions, which is
+small away from the scale where the complexes start to percolate and grows steeply around it,
+more so with many objectives (distances concentrate, so the complexes change quickly with the
+scale). `benchmarks/scaling.py` measures a synthetic process for any number of objectives and
+population size.
+
 ## Building and testing
 
 The package builds with scikit-build-core and nanobind (C++20; libstdc++ is linked statically):
