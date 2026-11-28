@@ -386,7 +386,20 @@ def test_morphism_of_every_run(client: TestClient, experiment: dict[str, Any]) -
     grouped = client.get(f"{url}/analysis-groups/{group['key']}/summary", params=params).json()
     assert grouped["n_runs"] == [2] * (N_GEN + 1)
     assert "kernel" in grouped["series"]
+    # W_t, C_t and phi_t only exist from generation 1 on; the population from generation 0
+    assert grouped["series"]["kernel"]["median"][0] is None
+    assert grouped["series"]["betti_w"]["median"][0] is None
+    assert grouped["series"]["betti_p"]["median"][0] is not None
     assert set(grouped["totals"]) == {"kernel", "kernel_parents", "kernel_survivors", "cokernel"}
+    kernels = sorted(
+        sum(
+            client.get(f"/api/analyses/{a['id']}/morphism/pointwise", params=params).json()[
+                "kernel"
+            ]
+        )
+        for a in created
+    )
+    assert grouped["totals"]["kernel"]["median"] == pytest.approx(sum(kernels) / 2)
 
     # zigzag endpoints refuse a morphism analysis
     assert client.get(f"{analysis}/zigzag/bars").status_code == 409

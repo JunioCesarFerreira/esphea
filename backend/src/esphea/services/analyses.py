@@ -716,9 +716,11 @@ class AnalysisService:
             pointwise = reader.pointwise(epsilon_index, dimension)
         except KeyError as exc:
             raise NotFoundError(str(exc.args[0])) from None
-        return list(range(reader.n_generations + 1)), {
-            name: values.astype(np.float64) for name, values in pointwise.items()
-        }
+        series = {name: values.astype(np.float64) for name, values in pointwise.items()}
+        for name, values in series.items():
+            if name != "betti_p":  # W_t, C_t and phi_t start at generation 1
+                values[0] = np.nan
+        return list(range(reader.n_generations + 1)), series
 
     def _topology_series(self, analysis: AnalysisRow, dimension: int) -> RunSeries:
         reader = self.results(analysis.id)
@@ -780,7 +782,7 @@ class AnalysisService:
         events = {ZIGZAG_ANALYSIS: ZIGZAG_EVENT_SERIES, MORPHISM_ANALYSIS: MORPHISM_EVENT_SERIES}
         totals = {}
         for name in events.get(group.kind, ()):
-            sums = [float(values[name].sum()) for _, values in runs]
+            sums = [float(np.nansum(values[name])) for _, values in runs]
             q1, median, q3 = np.percentile(sums, [25, 50, 75])
             totals[name] = Spread(q1=float(q1), median=float(median), q3=float(q3))
         return GroupSummary(

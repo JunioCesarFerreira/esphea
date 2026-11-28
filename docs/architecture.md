@@ -423,6 +423,9 @@ Note on `H_0`: populations may contain identical individuals (clones), which mer
 
 ### Zigzag persistence across generations
 
+[zigzag-algorithms.md](zigzag-algorithms.md) gives the definitions, the pseudocode, the
+correctness arguments and the complexity of everything in this section and the next.
+
 A zigzag analysis follows the topology of the population _through_ the evolution, along the
 sequence of inclusions
 
