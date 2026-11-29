@@ -1,0 +1,28 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "nanobind>=2.4,<3"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "zzrips"
+version = "0.1.0"
+description = "Streaming zigzag persistent homology of Vietoris-Rips complexes of point clouds with lifespans"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Junio Cesar Ferreira" }]
+requires-python = ">=3.12"
+dependencies = ["numpy>=2"]
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+build-dir = "build/{wheel_tag}"
+wheel.packages = ["src/zzrips"]
+cmake.build-type = "Release"
+
+[tool.uv]
+# rebuild the extension whenever its sources change
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "CMakeLists.txt" },
+    { file = "cpp/*" },
+    { file = "src/**/*.py" },
+]

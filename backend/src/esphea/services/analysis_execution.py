@@ -16,9 +16,8 @@ from esphea.persistence.models import RunStatus
 from esphea.persistence.repositories import AnalysisRepository
 from esphea.services.leases import Lease, database_renewal
 from esphea.services.supervision import Progress, SupervisedTaskError, run_supervised
-from esphea.topology.config import parse_analysis_config
+from esphea.topology.config import AnalysisConfigModel, parse_analysis_config
 from esphea.topology.runners import (
-    AnalysisConfigModel,
     AnalysisContext,
     AnalysisRunner,
     default_runners,

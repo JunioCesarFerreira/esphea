@@ -9,6 +9,12 @@ import { sequentialScale } from "./topologyPlots";
 
 export type Cause = "initial" | "variation" | "selection" | "end";
 
+/** Bars with the causes of their births and deaths (zigzag bars, or a module of a morphism). */
+export type BarList = Pick<
+  ZigzagBars,
+  "bar" | "birth" | "death" | "birth_cause" | "death_cause" | "n_steps"
+>;
+
 export const CAUSE_LABELS: Record<Cause, string> = {
   initial: "initial population",
   variation: "variation (offspring)",
@@ -44,7 +50,7 @@ interface Row {
   deathCause: string;
 }
 
-export function barRows(bars: ZigzagBars): Row[] {
+export function barRows(bars: BarList): Row[] {
   return bars.bar
     .map((bar, i) => ({
       bar,
@@ -70,7 +76,7 @@ function describe(row: Row, nSteps: number): string {
  * death (circle: variation, cross: selection, arrow: alive at the end).
  */
 export function zigzagBarcodeTraces(
-  bars: ZigzagBars,
+  bars: BarList,
   theme: ChartTheme,
   selected: number | null,
 ): Data[] {

@@ -12,6 +12,7 @@ from esphea.services.analyses import (
     AnalysisGroup,
     EpsilonSuggestion,
     GroupSummary,
+    MorphismBatchSummary,
     RepresentativeView,
     TrackerBarsView,
     TrackerComparison,
@@ -21,6 +22,7 @@ from esphea.services.analyses import (
 )
 from esphea.topology.config import AnalysisConfig, parse_analysis_config
 from esphea.topology.diagram import PersistenceDiagram
+from esphea.topology.morphism import MorphismModule, MorphismSummary
 from esphea.topology.storage import TopologyResultReader
 from esphea.topology.trackers import TrackerMethod
 from esphea.topology.zigzag import MiddleComplex
@@ -303,6 +305,121 @@ class ZigzagBatchDiagramOut(BaseModel):
         )
 
 
+# --- morphism -------------------------------------------------------------------------
+
+
+class MorphismBarsOut(BaseModel):
+    """Bars of one module of the morphism, alive on steps [birth, death - 1] (step 2t is P_t,
+    step 2t - 1 is R_t)."""
+
+    epsilon: float
+    dimension: int
+    module: MorphismModule = Field(
+        description="'union' (parents and survivors), 'image' (of the morphism) or 'rips' "
+        "(every candidate)."
+    )
+    n_generations: int
+    n_steps: int
+    bar: list[int]
+    birth: list[int]
+    death: list[int]
+    birth_cause: list[str]
+    death_cause: list[str]
+
+
+class MorphismPointwiseOut(BaseModel):
+    """Per generation t: dimensions of H(P_t), H(W_t), H(C_t) and of the rank, kernel and
+    cokernel of H(W_t) -> H(C_t) (W_t: parents and survivors; C_t: every candidate). The
+    entries of generation 0 other than betti_p are 0."""
+
+    epsilon: float
+    dimension: int
+    generation: list[int]
+    betti_p: list[int]
+    betti_w: list[int]
+    betti_c: list[int]
+    rank: list[int]
+    kernel: list[int]
+    kernel_parents: list[int] = Field(description="Kernel classes that are features of P_{t-1}.")
+    kernel_survivors: list[int] = Field(
+        description="Kernel classes that live on as features of P_t."
+    )
+    cokernel: list[int]
+
+
+class ModuleSummaryOut(BaseModel):
+    n_bars: int
+    n_long: int = Field(description="Bars alive on at least long_lifetime steps.")
+    mean_lifetime: float | None
+    max_lifetime: int
+
+
+class MorphismSummaryOut(BaseModel):
+    long_lifetime: int
+    modules: dict[MorphismModule, ModuleSummaryOut]
+    kernel_share: float | None = Field(
+        description="Share of the homology of W_t that the discarded offspring kill."
+    )
+    cokernel_share: float | None = Field(
+        description="Share of the homology of C_t that only exists with the discarded offspring."
+    )
+    kernel_parents_share: float | None = Field(
+        description="Share of the kernel made of features of the parents."
+    )
+    mean_kernel: float
+    mean_cokernel: float
+    mean_rank: float
+
+    @classmethod
+    def from_summary(cls, summary: MorphismSummary) -> Self:
+        return cls(
+            long_lifetime=summary.long_lifetime,
+            modules={
+                module: ModuleSummaryOut(
+                    n_bars=m.n_bars,
+                    n_long=m.n_long,
+                    mean_lifetime=m.mean_lifetime,
+                    max_lifetime=m.max_lifetime,
+                )
+                for module, m in summary.modules.items()
+            },
+            kernel_share=summary.kernel_share,
+            cokernel_share=summary.cokernel_share,
+            kernel_parents_share=summary.kernel_parents_share,
+            mean_kernel=summary.mean_kernel,
+            mean_cokernel=summary.mean_cokernel,
+            mean_rank=summary.mean_rank,
+        )
+
+
+class MorphismRunSummaryOut(MorphismSummaryOut):
+    run_index: int
+
+
+class MorphismBatchSummaryOut(BaseModel):
+    generation: list[int]
+    n_runs: int
+    series: dict[str, QuartilesOut] = Field(description="Pointwise fields, per generation.")
+    runs: list[MorphismRunSummaryOut]
+
+    @classmethod
+    def from_summary(cls, summary: MorphismBatchSummary) -> Self:
+        return cls(
+            generation=summary.generations,
+            n_runs=summary.n_runs,
+            series={
+                name: QuartilesOut(q1=q.q1.tolist(), median=q.median.tolist(), q3=q.q3.tolist())
+                for name, q in summary.series.items()
+            },
+            runs=[
+                MorphismRunSummaryOut(
+                    run_index=index, **MorphismSummaryOut.from_summary(run).model_dump()
+                )
+                for index, run in summary.runs
+            ],
+        )
+
+
 class AnalysisGroupOut(BaseModel):
     """Analyses of an experiment's runs that share a configuration."""
 
@@ -347,7 +464,7 @@ class AnalysisGroupSummaryOut(BaseModel):
         description="Per generation; null where no run has a value (e.g. no previous generation)."
     )
     totals: dict[str, SpreadOut] = Field(
-        description="Spread of the per-run totals of the event series (zigzag only)."
+        description=("Spread of the per-run totals of the event series (zigzag and morphism only).")
     )
 
     @classmethod

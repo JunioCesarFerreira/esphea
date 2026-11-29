@@ -83,6 +83,7 @@ benchmarks whose fronts have known, varied topologies:
 | Persistent homology    | Offline Vietoris–Rips barcodes, Betti curves, persistence summaries, bottleneck/Wasserstein distances and the Hausdorff stability baseline.                                                                            |
 | Zigzag persistence     | Features tracked across generations at fixed scales, births and deaths attributed to variation or selection, and representative niches/cycles when computational limits allow.                                         |
 | Niche trackers         | Three H₀ tracking heuristics compared with zigzag barcodes and experiment rankings.                                                                                                                                    |
+| Kept vs. discarded     | The morphism from the zigzag of parents and survivors to the zigzag of every candidate: features the discarded offspring kill or create per generation, and the barcode of the features both share.                    |
 | Across-run comparison  | Median and interquartile range of indicators and topological series, grouped by analysis configuration.                                                                                                                |
 
 Zigzag analyses support two middle complexes: `rips` uses all parents and offspring;
@@ -169,7 +170,9 @@ Redis and RQ. Numerical kernels use [pymoo](https://pymoo.org/); IGD, IGD+ and h
 [moocore](https://multi-objective.github.io/moocore/python/), while GD uses a SciPy KD-tree.
 Persistent homology uses [Ripser](https://ripser.scikit-tda.org/) for Vietoris–Rips diagrams,
 [GUDHI](https://gudhi.inria.fr/) for diagram distances and
-[Dionysus](https://mrzv.org/software/dionysus2/) for zigzag persistence.
+[zzrips](backend/zzrips/README.md), the platform's own streaming zigzag library (C++ with
+Python bindings), for zigzag persistence; [Dionysus](https://mrzv.org/software/dionysus2/) is
+the oracle of its tests.
 
 Frontend: React, TypeScript, Vite, Mantine, TanStack Query and Plotly. Dependency versions are
 locked in [`backend/uv.lock`](backend/uv.lock) and

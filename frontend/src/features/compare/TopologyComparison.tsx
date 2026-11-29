@@ -82,7 +82,7 @@ export function TopologyComparison({ experiments }: { experiments: ComparedExper
   const dimensions = commonDimensions(configs);
   const dimension = dimensions.includes(dimensionPick) ? dimensionPick : 0;
   const scales = scaleOptions(configs);
-  const epsilonIndex = kind === "zigzag" && scalePick < scales.length ? scalePick : 0;
+  const epsilonIndex = kind !== "topology" && scalePick < scales.length ? scalePick : 0;
   const quantity = quantities[kind];
   const meaning = QUANTITIES[kind][quantity];
 
@@ -173,7 +173,7 @@ export function TopologyComparison({ experiments }: { experiments: ComparedExper
             data={dimensions.map((k) => ({ value: String(k), label: homologyLabel(k) }))}
           />
         </Input.Wrapper>
-        {kind === "zigzag" && scales.length > 0 && (
+        {kind !== "topology" && scales.length > 0 && (
           <Input.Wrapper label="Scale">
             <SegmentedControl
               display="flex"

@@ -40,11 +40,22 @@ export const QUANTITIES: Record<AnalysisKind, Record<string, Quantity>> = {
     deaths_variation: { label: "Deaths · variation", event: true },
     deaths_selection: { label: "Deaths · selection", event: true },
   },
+  morphism: {
+    kernel: { label: "Kernel: killed by discarded offspring", event: true },
+    kernel_parents: { label: "Kernel · features of the parents", event: true },
+    kernel_survivors: { label: "Kernel · carried on by the survivors", event: true },
+    cokernel: { label: "Cokernel: only with discarded offspring", event: true },
+    rank: { label: "Shared: rank φₜ", event: false },
+    betti_w: { label: "Betti number of the parents and survivors", event: false },
+    betti_c: { label: "Betti number of every candidate", event: false },
+    betti_p: { label: "Betti number at Pₜ", event: false },
+  },
 };
 
 export const DEFAULT_QUANTITY: Record<AnalysisKind, string> = {
   topology: "total_persistence",
   zigzag: "betti",
+  morphism: "kernel",
 };
 
 const ofKind = (groups: AnalysisGroup[], kind: AnalysisKind) =>
@@ -123,7 +134,7 @@ export function commonDimensions(configs: AnalysisConfig[]): number[] {
 
 /** Zigzag scales by position, labelled by their value when every analysis shares it. */
 export function scaleOptions(configs: AnalysisConfig[]): { value: string; label: string }[] {
-  const zigzags = configs.filter((c) => c.kind === "zigzag");
+  const zigzags = configs.filter((c) => c.kind !== "topology");
   if (zigzags.length === 0) return [];
   const count = Math.min(...zigzags.map((c) => c.epsilons.length));
   return Array.from({ length: count }, (_, i) => {
@@ -141,7 +152,8 @@ export function tableValue(
   summary: AnalysisGroupSummary,
   quantity: string,
 ): { median: number; q1: number; q3: number } | null {
-  if (QUANTITIES.zigzag[quantity]?.event) return summary.totals[quantity] ?? null;
+  const kind = summary.kind as AnalysisKind;
+  if (QUANTITIES[kind]?.[quantity]?.event) return summary.totals[quantity] ?? null;
   const series = summary.series[quantity];
   if (!series) return null;
   for (let i = series.median.length - 1; i >= 0; i -= 1) {

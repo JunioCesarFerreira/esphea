@@ -21,6 +21,7 @@ import { StatusBadge } from "../../../../components/StatusBadge";
 import { ANALYSIS_KIND_LABELS, describeAnalysis } from "../../../../lib/analysisModel";
 import { TopologyAnalysisForm } from "./AnalysisForm";
 import { AnalysisResults } from "./AnalysisResults";
+import { MorphismResults } from "./MorphismResults";
 import { ZigzagForm } from "./ZigzagForm";
 import { ZigzagResults } from "./ZigzagResults";
 
@@ -45,7 +46,9 @@ function Progressing({ analysis }: { analysis: Analysis }) {
           ? "Waiting for a worker…"
           : analysis.kind === "zigzag"
             ? `Computing the zigzag at each scale (${analysis.progress} / ${analysis.total})`
-            : `Computing generation barcodes (${analysis.progress} / ${analysis.total})`}
+            : analysis.kind === "morphism"
+              ? `Computing the two zigzags at each scale (${analysis.progress} / ${analysis.total})`
+              : `Computing generation barcodes (${analysis.progress} / ${analysis.total})`}
       </Text>
       <Progress value={share * 100} animated />
     </Stack>
@@ -77,6 +80,8 @@ function AnalysisView({ analysis, nObj }: { analysis: Analysis; nObj: number }) 
             config={analysis.config}
             nObj={nObj}
           />
+        ) : analysis.config.kind === "morphism" ? (
+          <MorphismResults key={analysis.id} analysis={analysis} config={analysis.config} />
         ) : (
           <AnalysisResults key={analysis.id} analysis={analysis} config={analysis.config} />
         ))}
@@ -163,9 +168,10 @@ function AnalysisWorkspace({
       )}
 
       {showForm &&
-        (kind === "zigzag" ? (
+        (kind === "zigzag" || kind === "morphism" ? (
           <ZigzagForm
-            key={runId}
+            key={`${kind}-${runId}`}
+            kind={kind}
             experimentId={experiment.id}
             runId={runId}
             finishedRuns={finishedRuns}
@@ -198,6 +204,7 @@ export function TopologyPanel({ experiment }: { experiment: Experiment }) {
   const [selections, setSelections] = useState<Record<Kind, Selection>>({
     topology: NO_SELECTION,
     zigzag: NO_SELECTION,
+    morphism: NO_SELECTION,
   });
 
   if (finished.length === 0) {
@@ -223,7 +230,11 @@ export function TopologyPanel({ experiment }: { experiment: Experiment }) {
           value={runId}
           onChange={(value) => {
             setRunId(value);
-            setSelections({ topology: NO_SELECTION, zigzag: NO_SELECTION });
+            setSelections({
+              topology: NO_SELECTION,
+              zigzag: NO_SELECTION,
+              morphism: NO_SELECTION,
+            });
           }}
           data={finished.map((run) => ({
             value: run.id,

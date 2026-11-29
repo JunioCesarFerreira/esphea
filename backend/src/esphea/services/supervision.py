@@ -1,6 +1,6 @@
 """Run CPU-heavy work in a supervised child process.
 
-Native libraries (e.g. Dionysus) may hold the GIL for minutes, which would
+Native libraries (e.g. Ripser) may hold the GIL for minutes, which would
 starve the heartbeat thread of the worker and make the watchdog believe the
 worker died. The work therefore runs in a fresh process (``spawn``: no inherited
 threads, locks or database connections) while the parent keeps the lease alive,

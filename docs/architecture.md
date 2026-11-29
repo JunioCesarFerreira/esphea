@@ -382,15 +382,18 @@ flowchart TD
     Normalize --> Kind{"Analysis kind"}
     Kind -->|"topology"| Rips["Ripser<br/>Vietoris–Rips filtration per generation"]
     Rips --> Distances["GUDHI distances<br/>Persistence summaries and Hausdorff baseline"]
-    Kind -->|"zigzag"| Zigzag["Dionysus<br/>Inclusions across generations at fixed ε"]
+    Kind -->|"zigzag"| Zigzag["zzrips<br/>Inclusions across generations at fixed ε"]
     Zigzag --> Niches["Births/deaths by cause<br/>Representatives and H₀ trackers"]
+    Kind -->|"morphism"| Morphism["zzrips<br/>Union and candidate zigzags at fixed ε"]
+    Morphism --> Kernel["Kernel, image and cokernel<br/>of H(Wₜ) → H(Cₜ)"]
+    Kernel --> Results
     Distances --> Results["Parquet results and metadata<br/>Isolated by analysis attempt"]
     Niches --> Results
     Results --> API["API queries, batch/group summaries<br/>Frontend Topology and Compare tabs"]
 ```
 
-The following per-generation pipeline describes `kind: topology`; `kind: zigzag` uses the
-cross-generation construction in the next section.
+The following per-generation pipeline describes `kind: topology`; `kind: zigzag` and
+`kind: morphism` use the cross-generation constructions in the next sections.
 
 For every stored generation `g` an analysis computes:
 
@@ -419,6 +422,9 @@ Note on `H_0`: populations may contain identical individuals (clones), which mer
 β₀(0) therefore counts _distinct_ points.
 
 ### Zigzag persistence across generations
+
+[zigzag-algorithms.md](zigzag-algorithms.md) gives the definitions, the pseudocode, the
+correctness arguments and the complexity of everything in this section and the next.
 
 A zigzag analysis follows the topology of the population _through_ the evolution, along the
 sequence of inclusions
@@ -464,22 +470,33 @@ and backward arrows only remove them (discarded individuals), so every event has
 | birth | **variation**: e.g. offspring found a new niche | **selection**: e.g. removing a bridge splits a niche |
 | death | **variation**: e.g. offspring bridge two niches | **selection**: e.g. a niche is wiped out             |
 
-The barcode is computed with Dionysus' fast zigzag (Dey and Hou), which reduces the zigzag to
-the extended persistence of a cone. Tests check, on random sequences, that the number of bars
-alive at every step equals the Betti numbers computed independently by Ripser, and the API
-reports identities such as `β(R_t) = β(P_{t-1}) + births_var(t) − deaths_var(t)`.
+The barcode is computed with [zzrips](../backend/zzrips/README.md), the platform's streaming
+zigzag library (C++ with Python bindings). It holds only the complex of the current step, so
+memory follows the largest `VR(R_t)` instead of the whole sequence: on a DTLZ2 run with five
+objectives (42 612 individuals over 200 generations, H₁ at 4 × the reference spacing, 18.8 M
+simplices) it needs 35 MB and 12 s where Dionysus' fast zigzag, used before, needed 13.5 GB and
+148 s; with ten objectives (NSGA-III, 108 116 individuals, H₁ at 1.4 × the spacing) 56 MB and
+100 s against 2.6 GB and 906 s. Its bars are checked against Dionysus (the oracle of its tests)
+and are identical on the stored runs of the study (184 run–scale–complex cases, 28 × faster in
+total). Tests also check, on random sequences, that the number of bars alive
+at every step equals the Betti numbers computed independently by Ripser, and the API reports
+identities such as `β(R_t) = β(P_{t-1}) + births_var(t) − deaths_var(t)`.
 
 **Representatives.** For the longest bars, the representative cycle at each step is stored
-(as individual ids); for H₀ the API expands it to the ε-connected niche. Keeping the matrix
-needed for representatives is far more expensive than the barcode (0.8 M simplices: ~60 s and
-2.4 GB, against ~5 s), so representatives are only extracted up to 500 000 simplices per scale;
-above that the scale records why they were skipped. Representatives of intervals of type
-"open at birth, closed at death" are sometimes unavailable (a Dionysus limitation) and are
-reported as such.
+(as individual ids); for H₀ the API expands it to the ε-connected niche. They are zigzag
+representatives (consecutive cycles homologous in the larger complex, with the right conditions
+at birth and death), computed by a second pass over the zigzag, with no size limit; a scale
+records why they were skipped only when they alone exceed the memory budget.
 
-**Cost and memory.** Each scale is limited to 3 M simplices (about 1–2 GB). Suggested scales are
-1, 1.5 and 2 × the median nearest-neighbour spacing of the _population_ `P_t` (the spacing of
-`R_t` is dominated by offspring next to their parents and would isolate every individual).
+**Cost and memory.** Each scale may use 2 GiB; a scale that needs more fails with an explanation
+(use a smaller scale or a lower dimension). There is no limit on the population size. Suggested
+scales are 1, 1.5 and 2 × the median nearest-neighbour spacing of the _population_ `P_t` (the
+spacing of `R_t` is dominated by offspring next to their parents and would isolate every
+individual). With many objectives distances concentrate, and the number of simplices of a step
+grows steeply with the scale: prefer scales close to the spacing. The hardest case measured, H₀–H₂
+with every candidate in `R_t` on a five-objective NSGA-III run (population 1 820, 120 generations)
+at a scale where a point has 56 neighbours on average, takes about an hour and 1 GB with the
+representatives (2.8 M live simplices).
 
 **Batches.** The same analysis can be queued for every finished run of an experiment; the batch
 summary gives the median and quartiles across runs of the Betti numbers and of births and deaths
@@ -507,20 +524,54 @@ merges through offspring at `P_t`. Endpoints: `GET /api/analyses/{id}/zigzag/tra
 written before the trackers existed answer 404 and are skipped in batches and groups; running the
 analysis again computes them.
 
+### Kept vs. discarded: the morphism between the two zigzags
+
+The two complexes taken at `R_t` are nested: the union `W_t = VR(P_{t-1} ∪ P_t)` is the
+subcomplex of `C_t = VR(R_t)` left when the offspring discarded at `t` are taken out, and both
+zigzags share `VR(P_t)`. The inclusions commute, so they induce a morphism of zigzag modules
+`φ`, the identity on every `P_t` and `φ_t: H(W_t) → H(C_t)` on every `R_t`. A morphism analysis
+(`kind: morphism`, `esphea.topology.morphism`) computes, per scale and homology dimension:
+
+- the barcodes of the union zigzag, of the zigzag of every candidate and of the image `im φ`
+  (the features of the populations that survive with the discarded offspring present);
+- per generation, the dimensions of `H(P_t)`, `H(W_t)` and `H(C_t)`, the rank of `φ_t`, its
+  kernel (features of `W_t` that the discarded offspring fill or join), split into features of the
+  parents and features the survivors carry on, and its cokernel (features only the discarded
+  offspring create).
+
+All of it but the union barcode comes from one Rips zigzag
+`… VR(P_{t-1}) → W_t → C_t ← W_t ← VR(P_t) → …` (steps `4t − 3`, `4t − 2`, `4t − 1`, `4t`), the same
+individuals with other lifespans. Both arrows into `C_t` are the same map `φ_t`, so a bar through
+`C_t` holds both copies of `W_t` or is the one-step bar `[C_t, C_t]`. Restricted to the steps of
+`P_t` and `C_t`, the bars are the candidate barcode; without the one-step bars they are the image
+barcode; the one-step bars count the cokernel and the bars that die entering `C_t` the kernel. The
+tests check this against direct computations (the barcodes of both zigzags, Ripser's Betti
+numbers and the filtration `W_t ⊆ C_t` at every generation). Kernel and cokernel are zero on every
+`P_t`, so they have no long bars: what the discarded offspring do shows as one-generation kernel
+and cokernel classes, and as the splits of union bars in the image.
+
+Results (`bars.parquet` with a `module` column, `diamond.parquet` with the bars of that zigzag,
+`pointwise.parquet`) are read through `GET /api/analyses/{id}/morphism/bars`, `.../pointwise` and
+`.../summary` (shares of kernel and cokernel, long bars per barcode), and across a batch through
+`GET /api/analysis-batches/{id}/morphism-summary` (quartiles per generation and every run's
+summary). Groups of morphism analyses are compared by the per-run totals of the kernel and the
+cokernel.
+
 **Groups and comparison.** `GET /api/experiments/{id}/analysis-groups` groups an experiment's
-analyses (either kind) by configuration, keeping the newest completed analysis of each run.
+analyses (any kind) by configuration, keeping the newest completed analysis of each run.
 Settings that only change what is stored (`distance_matrix`, `representatives`) are left out of
 the group key, which is a hash of the configuration alone: the same configuration has the same
 key in every experiment. `GET .../analysis-groups/{key}/summary` gives, per generation, the
 median and quartiles across runs of every summarised series (barcode summaries and distances, or
-zigzag Betti numbers and events), plus the spread of the per-run totals of the zigzag events.
+zigzag Betti numbers and events, or the pointwise fields of a morphism), plus the spread of the
+per-run totals of the zigzag events and of the kernel and cokernel.
 The _Compare_ page uses them to set experiments side by side: it picks by default the
 configuration shared by most selected experiments, warns when the compared analyses differ in
 normalisation, point cloud or scale, and can queue the same configuration for the experiments
 that lack it. Summaries are only comparable within one scale and one objective space, so a fixed
 normalisation (`ideal_nadir`) and equal ε are the meaningful setting across experiments.
 
-Analyses run in a **supervised child process** (`spawn`): native code such as Dionysus holds
+Analyses run in a **supervised child process** (`spawn`): native code such as Ripser holds
 the GIL for long stretches, so the parent process keeps the lease heartbeat alive, relays
 progress and terminates the child if the lease is lost.
 

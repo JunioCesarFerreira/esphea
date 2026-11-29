@@ -16,6 +16,7 @@ import {
   type AnalysisGroup,
   type ExperimentConfig,
   type ExperimentSummary,
+  type MorphismModule,
   type NormalizationKind,
   type PointCloudKind,
   type TrackerMethod,
@@ -410,6 +411,118 @@ export function useZigzagEvents(analysisId: string, epsilonIndex: number, dimens
           },
         }),
       ),
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMorphismBars(
+  analysisId: string,
+  epsilonIndex: number,
+  dimension: number,
+  module: MorphismModule,
+  minLifetime: number,
+) {
+  return useQuery({
+    queryKey: [
+      ...queryKeys.analysis(analysisId),
+      "morphism-bars",
+      epsilonIndex,
+      dimension,
+      module,
+      minLifetime,
+    ],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/analyses/{analysis_id}/morphism/bars", {
+          params: {
+            path: { analysis_id: analysisId },
+            query: {
+              epsilon_index: epsilonIndex,
+              dimension,
+              module,
+              min_lifetime: minLifetime,
+            },
+          },
+        }),
+      ),
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMorphismPointwise(analysisId: string, epsilonIndex: number, dimension: number) {
+  return useQuery({
+    queryKey: [...queryKeys.analysis(analysisId), "morphism-pointwise", epsilonIndex, dimension],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/analyses/{analysis_id}/morphism/pointwise", {
+          params: {
+            path: { analysis_id: analysisId },
+            query: { epsilon_index: epsilonIndex, dimension },
+          },
+        }),
+      ),
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMorphismSummary(
+  analysisId: string,
+  epsilonIndex: number,
+  dimension: number,
+  longLifetime: number,
+) {
+  return useQuery({
+    queryKey: [
+      ...queryKeys.analysis(analysisId),
+      "morphism-summary",
+      epsilonIndex,
+      dimension,
+      longLifetime,
+    ],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/analyses/{analysis_id}/morphism/summary", {
+          params: {
+            path: { analysis_id: analysisId },
+            query: { epsilon_index: epsilonIndex, dimension, long_lifetime: longLifetime },
+          },
+        }),
+      ),
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMorphismBatchSummary(
+  batchId: string | null,
+  epsilonIndex: number,
+  dimension: number,
+  longLifetime: number,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: [
+      ...queryKeys.batch(batchId ?? "none"),
+      "morphism",
+      epsilonIndex,
+      dimension,
+      longLifetime,
+    ],
+    queryFn:
+      batchId && enabled
+        ? () =>
+            unwrap(
+              api.GET("/api/analysis-batches/{batch_id}/morphism-summary", {
+                params: {
+                  path: { batch_id: batchId },
+                  query: { epsilon_index: epsilonIndex, dimension, long_lifetime: longLifetime },
+                },
+              }),
+            )
+        : skipToken,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
   });

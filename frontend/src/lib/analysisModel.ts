@@ -14,6 +14,7 @@ const MIDDLE_LABELS: Record<MiddleComplex, string> = {
 export const ANALYSIS_KIND_LABELS: Record<AnalysisConfig["kind"], string> = {
   topology: "Barcodes per generation",
   zigzag: "Zigzag across generations",
+  morphism: "Kept vs. discarded",
 };
 
 function homologyRange(maxDimension: number): string {
@@ -28,10 +29,14 @@ export function describeConfig(c: AnalysisConfig): string {
     const middle = MIDDLE_LABELS[c.middle ?? "rips"];
     return `zigzag · ε ${scales} · ${homologyRange(c.max_dimension ?? 0)} · ${normalization}${middle}`;
   }
+  if (c.kind === "morphism") {
+    const scales = c.epsilons.map((e) => formatNumber(e)).join(", ");
+    return `union → candidates · ε ${scales} · ${homologyRange(c.max_dimension ?? 1)} · ${normalization}`;
+  }
   return `${CLOUD_LABELS[c.point_cloud ?? "survivors"]} · ${normalization} · ${homologyRange(c.max_dimension ?? 1)} · ε ≤ ${formatNumber(c.max_epsilon)}`;
 }
 
 export function describeAnalysis(analysis: Analysis): string {
-  const scope = analysis.config.kind === "zigzag" && analysis.batch_id ? " · all runs" : "";
+  const scope = analysis.config.kind !== "topology" && analysis.batch_id ? " · all runs" : "";
   return describeConfig(analysis.config) + scope;
 }

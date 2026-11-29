@@ -40,28 +40,25 @@ handed over from one to the other would split.
 forest of the other edges of ``VR(R_t)``, with the ``H_0`` of ``rips``); they are kept
 only to read the analyses stored with them.
 
-Computed with Dionysus' fast zigzag (Dey and Hou, 2022), which reduces the
-zigzag to the extended persistence of a cone.
+Computed with zzrips, a streaming zigzag algorithm that holds only the complex of the
+current step: memory follows the largest ``VR(R_t)``, not the whole sequence. Its bars
+agree with Dionysus' fast zigzag (Dey and Hou, 2022), which computed them before.
 """
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-import dionysus
 import numpy as np
-from dionysus.zigzag import apex, point_representative
 from scipy.spatial import cKDTree
 
+import zzrips
 from esphea.core.types import BoolArray, FloatArray, IntArray
 from esphea.experiments.storage import SnapshotReader
 from esphea.topology.clouds import Normalizer
 
-CONE_VERTEX = -1
-REPRESENTATIVES_MAX_SIMPLICES = 500_000
-"""Representatives need a reduction that keeps the V matrix, which grows much faster than
-the barcode alone (measured: 0.2 M simplices ~8 s, 0.8 M ~60 s and 2.4 GB). Above this
-size representatives are skipped and only the barcode is computed."""
+DEFAULT_MAX_BYTES = 2 << 30
+"""Memory allowed for the zigzag of one scale."""
 
 
 class Cause(StrEnum):
@@ -86,7 +83,7 @@ class MiddleComplex(StrEnum):
 
 
 class SimplexBudgetExceededError(ValueError):
-    """The complexes would hold more simplices than allowed (memory guard)."""
+    """The zigzag would need more memory (or, for ``zigzag_complex``, simplices) than allowed."""
 
 
 def step_of_r(generation: int) -> int:
@@ -201,11 +198,13 @@ def zigzag_complex(
 ) -> tuple[list[list[int]], list[list[int]]]:
     """Simplices of the zigzag of Vietoris-Rips complexes and their presence times.
 
-    Every set of the sequence is contained in some ``R_t``, so the simplices
-    are enumerated per ``R_t`` (cliques of the epsilon-neighbourhood graph up to
-    ``max_dimension + 1``) over the vertices of the complex taken there. A simplex is
-    present while all its vertices are, i.e. on ``[max first, min last]``; Dionysus
-    receives ``[insert, remove)``. The ``union`` complex has no simplex through an
+    An explicit enumeration of the whole sequence, kept as a reference for tests and studies
+    (``compute_zigzag`` streams the complexes instead). Every set of the sequence is
+    contained in some ``R_t``, so the simplices are enumerated per ``R_t`` (cliques of the
+    epsilon-neighbourhood graph up to ``max_dimension + 1``) over the vertices of the
+    complex taken there. A simplex is
+    present while all its vertices are, i.e. on ``[max first, min last]``, returned as
+    ``[insert, remove)``. The ``union`` complex has no simplex through an
     offspring discarded at once, not even its vertex.
     """
     if middle.retired:
@@ -260,7 +259,7 @@ class ZigzagBar:
     dimension: int
     birth: int
     death: int
-    kind: str  # Dionysus interval type: "cc", "co", "oc" or "oo"
+    kind: str  # interval type of Dionysus: "cc", "co", "oc" or "oo" (see _kind)
     birth_cause: Cause
     death_cause: Cause
 
@@ -283,7 +282,7 @@ class RepresentativeSegment:
 class ZigzagResult:
     epsilon: float
     n_steps: int
-    n_simplices: int = 0
+    n_simplices: int = 0  # simplices of the whole zigzag (each counted once)
     middle: MiddleComplex = MiddleComplex.RIPS
     bars: list[ZigzagBar] = field(default_factory=list)
     # why representatives were not extracted (None when they were, or none were asked for)
@@ -292,16 +291,26 @@ class ZigzagResult:
     representatives: dict[int, list[RepresentativeSegment]] = field(default_factory=dict)
 
 
-def _birth_cause(step: int) -> Cause:
+def birth_cause_of(step: int) -> Cause:
+    """Cause of a birth on ``step``: offspring inserted on ``R`` steps, removals on ``P`` steps."""
     if step == 0:
         return Cause.INITIAL
     return Cause.VARIATION if is_r_step(step) else Cause.SELECTION
 
 
-def _death_cause(step: int, n_steps: int) -> Cause:
+def death_cause_of(step: int, n_steps: int) -> Cause:
+    """Cause of a death entering ``step`` (``END`` for a bar alive at the end)."""
     if step >= n_steps:
         return Cause.END
     return Cause.VARIATION if is_r_step(step) else Cause.SELECTION
+
+
+def _kind(birth: Cause, death: Cause) -> str:
+    """Interval type, as Dionysus names it: closed at an insertion birth, open at a removal
+    birth; open at an insertion death, closed at a removal death or at the end."""
+    opening = "o" if birth == Cause.SELECTION else "c"
+    closing = "o" if death == Cause.VARIATION else "c"
+    return opening + closing
 
 
 def compute_zigzag(
@@ -309,106 +318,96 @@ def compute_zigzag(
     epsilon: float,
     max_dimension: int,
     *,
-    max_simplices: int,
+    max_bytes: int = DEFAULT_MAX_BYTES,
     middle: MiddleComplex = MiddleComplex.RIPS,
     representatives: int = 0,
-    max_representative_simplices: int = REPRESENTATIVES_MAX_SIMPLICES,
     should_stop: Callable[[], bool] = lambda: False,
+    max_simplices: int | None = None,
 ) -> ZigzagResult:
     """Zigzag barcodes of ``H_0 .. H_max_dimension`` at scale ``epsilon``.
 
     ``middle`` is the complex taken at every ``R_t`` (see the module docstring).
     ``representatives`` is the number of longest bars per dimension (alive on at
-    least two steps) whose representative cycles are extracted, as long as the
-    complex has at most ``max_representative_simplices`` simplices.
+    least two steps) whose representative cycles are extracted. ``max_bytes`` bounds the
+    memory of the computation; representatives are skipped (and the barcode kept) when
+    only they do not fit. ``max_simplices`` is ignored: it bounded the explicit complexes
+    of the previous implementation and is accepted so that older callers still run.
     """
-    simplices, times = zigzag_complex(
-        sequence,
-        epsilon,
-        max_dimension,
-        max_simplices=max_simplices,
-        middle=middle,
-        should_stop=should_stop,
-    )
+    del max_simplices
+    if middle.retired:
+        raise ValueError(f"the '{middle}' complex was retired; use 'rips' or 'union'")
     n_steps = sequence.n_steps
+    keep = (
+        ~discarded_offspring(sequence.first, sequence.last)
+        if middle == MiddleComplex.UNION
+        else np.ones(sequence.points.shape[0], dtype=np.bool_)
+    )
+    individuals = np.flatnonzero(keep)
+
+    def stop(step: int, total: int) -> bool:
+        return should_stop()
+
+    def run(count: int) -> zzrips.Barcode:
+        try:
+            return zzrips.rips_zigzag(
+                sequence.points[individuals],
+                sequence.first[individuals],
+                sequence.last[individuals],
+                epsilon,
+                max_dimension,
+                n_steps=n_steps,
+                representatives=count,
+                min_representative_lifetime=2,
+                max_bytes=max_bytes,
+                callback=stop,
+            )
+        except InterruptedError as error:
+            raise InterruptedError("the zigzag analysis was asked to stop") from error
+
+    skipped: str | None = None
+    try:
+        barcode = run(representatives)
+    except zzrips.MemoryBudgetExceededError as error:
+        if representatives == 0:
+            raise SimplexBudgetExceededError(f"{error} (epsilon {epsilon:g})") from error
+        try:
+            barcode = run(0)
+        except zzrips.MemoryBudgetExceededError as again:
+            raise SimplexBudgetExceededError(f"{again} (epsilon {epsilon:g})") from again
+        skipped = f"representatives need more memory than allowed ({error})"
+
+    stats = barcode.stats
     result = ZigzagResult(
         epsilon=epsilon,
         n_steps=n_steps,
-        n_simplices=len(simplices),
+        n_simplices=int(stats["simplices"] + stats["certified"] + stats["forgotten"]),
         middle=middle,
+        representatives_skipped=skipped,
     )
-    with_representatives = representatives > 0 and len(simplices) <= max_representative_simplices
-    if representatives > 0 and not with_representatives:
-        result.representatives_skipped = (
-            f"{len(simplices):,} simplices exceed the {max_representative_simplices:,} "
-            "allowed for representatives; use a smaller epsilon to obtain them"
-        )
-    cone = dionysus.fast_zigzag(simplices, times)
-    if with_representatives:
-        reduced, v = dionysus.homology_persistence(cone, method="matrix_v")
-    else:
-        reduced, v = dionysus.homology_persistence(cone, method="clearing"), None
-    diagrams = dionysus.init_zigzag_diagrams(reduced, cone)
-
-    points: list[object] = []
-    for dimension in range(max_dimension + 1):
-        dimension_diagrams = diagrams[dimension] if dimension < len(diagrams) else {}
-        for kind, diagram in dimension_diagrams.items():
-            for point in diagram:
-                birth = int(point.birth)
-                death = n_steps if np.isinf(point.death) else min(int(point.death), n_steps)
-                result.bars.append(
-                    ZigzagBar(
-                        dimension=dimension,
-                        birth=birth,
-                        death=death,
-                        kind=kind,
-                        birth_cause=_birth_cause(birth),
-                        death_cause=_death_cause(death, n_steps),
-                    )
-                )
-                points.append(point)
-
-    if with_representatives:
-        for dimension in range(max_dimension + 1):
-            longest = sorted(
-                (
-                    i
-                    for i, bar in enumerate(result.bars)
-                    if bar.dimension == dimension and bar.lifetime >= 2
-                ),
-                key=lambda i: -result.bars[i].lifetime,
-            )[:representatives]
-            for index in longest:
-                bar = result.bars[index]
-                representative = apex(points[index], reduced, v, cone)
-                result.representatives[index] = list(
-                    _segments(representative, cone, range(bar.birth, bar.death))
-                )
-    return result
-
-
-def _segments(
-    representative: object, cone: object, steps: Sequence[int]
-) -> Iterator[RepresentativeSegment]:
-    """Sample the representative on each step and merge consecutive equal samples."""
-    current: tuple[tuple[int, ...], ...] | None = None
-    start = steps[0] if steps else 0
-    for step in steps:
-        chain = point_representative(representative, step + 0.5)
-        simplices = tuple(
-            sorted(
-                tuple(sorted(int(v) for v in cone[index]))  # type: ignore[index]
-                for index, _ in chain
-                if CONE_VERTEX not in cone[index]  # type: ignore[index]
+    for dimension, birth, death in zip(
+        barcode.dimension.tolist(), barcode.birth.tolist(), barcode.death.tolist(), strict=True
+    ):
+        birth_cause, death_cause = birth_cause_of(birth), death_cause_of(death, n_steps)
+        result.bars.append(
+            ZigzagBar(
+                dimension=dimension,
+                birth=birth,
+                death=death,
+                kind=_kind(birth_cause, death_cause),
+                birth_cause=birth_cause,
+                death_cause=death_cause,
             )
         )
-        if simplices != current:
-            if current:
-                yield RepresentativeSegment(start, step - 1, current)
-            current, start = simplices, step
-    if current:
-        yield RepresentativeSegment(start, steps[-1], current)
+    for index, segments in barcode.representatives.items():
+        result.representatives[index] = [
+            RepresentativeSegment(
+                segment.start,
+                segment.end,
+                tuple(tuple(int(individuals[v]) for v in simplex) for simplex in segment.simplices),
+            )
+            for segment in segments
+        ]
+    return result
 
 
 def epsilon_components(

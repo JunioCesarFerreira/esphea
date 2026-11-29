@@ -14,6 +14,10 @@ from esphea.api.topology_schemas import (
     DiagramOut,
     DistanceMatrixOut,
     EpsilonSuggestionOut,
+    MorphismBarsOut,
+    MorphismBatchSummaryOut,
+    MorphismPointwiseOut,
+    MorphismSummaryOut,
     RepresentativeOut,
     TopologySeriesOut,
     TrackerBarsOut,
@@ -27,7 +31,9 @@ from esphea.api.topology_schemas import (
 from esphea.services.errors import NotFoundError
 from esphea.topology.clouds import NormalizationKind, PointCloudKind
 from esphea.topology.config import AnalysisConfig
+from esphea.topology.morphism import POINTWISE_FIELDS, MorphismModule
 from esphea.topology.trackers import TrackerMethod
+from esphea.topology.zigzag import birth_cause_of, death_cause_of
 from esphea.topology.zigzag_storage import filter_bars
 
 router = APIRouter(tags=["analyses"])
@@ -45,7 +51,7 @@ def list_analyses(run_id: uuid.UUID, service: AnalysisServiceDep) -> list[Analys
 def create_analysis(
     run_id: uuid.UUID, config: AnalysisConfig, service: AnalysisServiceDep
 ) -> AnalysisOut:
-    """Queue an analysis (``topology`` or ``zigzag``) of a finished run."""
+    """Queue an analysis (``topology``, ``zigzag`` or ``morphism``) of a finished run."""
     return AnalysisOut.from_row(service.create(run_id, config))
 
 
@@ -239,6 +245,88 @@ def get_zigzag_representative(
     """The population at ``step`` and the representative cycle of ``bar`` there."""
     return RepresentativeOut.from_view(
         service.zigzag_representative(analysis_id, epsilon_index, bar, step)
+    )
+
+
+# --- morphism -------------------------------------------------------------------------
+
+
+@router.get("/analyses/{analysis_id}/morphism/bars")
+def get_morphism_bars(
+    analysis_id: uuid.UUID,
+    service: AnalysisServiceDep,
+    *,
+    epsilon_index: Annotated[int, Query(ge=0)] = 0,
+    dimension: Annotated[int, Query(ge=0, le=2)] = 0,
+    module: MorphismModule = MorphismModule.IMAGE,
+    min_lifetime: Annotated[int, Query(ge=1)] = 1,
+) -> MorphismBarsOut:
+    reader = service.morphism_results(analysis_id)
+    try:
+        bars = reader.bars(epsilon_index, module, dimension)
+    except KeyError as exc:
+        raise NotFoundError(str(exc.args[0])) from None
+    index = [i for i, (b, d) in enumerate(bars.tolist()) if d - b >= min_lifetime]
+    birth = [int(bars[i, 0]) for i in index]
+    death = [int(bars[i, 1]) for i in index]
+    return MorphismBarsOut(
+        epsilon=reader.epsilons[epsilon_index],
+        dimension=dimension,
+        module=module,
+        n_generations=reader.n_generations,
+        n_steps=reader.n_steps,
+        bar=index,
+        birth=birth,
+        death=death,
+        birth_cause=[birth_cause_of(b).value for b in birth],
+        death_cause=[death_cause_of(d, reader.n_steps).value for d in death],
+    )
+
+
+@router.get("/analyses/{analysis_id}/morphism/pointwise")
+def get_morphism_pointwise(
+    analysis_id: uuid.UUID,
+    service: AnalysisServiceDep,
+    epsilon_index: Annotated[int, Query(ge=0)] = 0,
+    dimension: Annotated[int, Query(ge=0, le=2)] = 0,
+) -> MorphismPointwiseOut:
+    reader = service.morphism_results(analysis_id)
+    try:
+        pointwise = reader.pointwise(epsilon_index, dimension)
+    except KeyError as exc:
+        raise NotFoundError(str(exc.args[0])) from None
+    return MorphismPointwiseOut(
+        epsilon=reader.epsilons[epsilon_index],
+        dimension=dimension,
+        generation=list(range(reader.n_generations + 1)),
+        **{name: pointwise[name].tolist() for name in POINTWISE_FIELDS},
+    )
+
+
+@router.get("/analyses/{analysis_id}/morphism/summary")
+def get_morphism_summary(
+    analysis_id: uuid.UUID,
+    service: AnalysisServiceDep,
+    epsilon_index: Annotated[int, Query(ge=0)] = 0,
+    dimension: Annotated[int, Query(ge=0, le=2)] = 0,
+    long_lifetime: Annotated[int, Query(ge=1)] = LONG_LIFETIME,
+) -> MorphismSummaryOut:
+    return MorphismSummaryOut.from_summary(
+        service.morphism_summary(analysis_id, epsilon_index, dimension, long_lifetime)
+    )
+
+
+@router.get("/analysis-batches/{batch_id}/morphism-summary")
+def get_morphism_batch_summary(
+    batch_id: uuid.UUID,
+    service: AnalysisServiceDep,
+    epsilon_index: Annotated[int, Query(ge=0)] = 0,
+    dimension: Annotated[int, Query(ge=0, le=2)] = 0,
+    long_lifetime: Annotated[int, Query(ge=1)] = LONG_LIFETIME,
+) -> MorphismBatchSummaryOut:
+    """Quartiles across the runs of a batch per generation, and every run's summary."""
+    return MorphismBatchSummaryOut.from_summary(
+        service.morphism_batch_summary(batch_id, epsilon_index, dimension, long_lifetime)
     )
 
 
