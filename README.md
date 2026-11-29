@@ -158,6 +158,7 @@ make openapi            # regenerate the frontend API types after changing the A
 | [`frontend/`](frontend/)                       | React + TypeScript interface and generated API types.             |
 | [`docs/architecture.md`](docs/architecture.md) | Architecture, data flow and extension guide.                      |
 | `data/`                                        | Local experiment snapshots and analysis outputs (git-ignored).    |
+| [`tools/zenodo/`](tools/zenodo/)               | Packing and uploading the experimental data to Zenodo.            |
 | [`docker-compose.yml`](docker-compose.yml)     | Local services, volumes, ports and worker scaling.                |
 | [`Makefile`](Makefile)                         | Container-based development commands.                             |
 
