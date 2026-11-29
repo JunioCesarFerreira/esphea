@@ -1,0 +1,29 @@
+{
+  "upload_type": "dataset",
+  "title": "ESPHEA experimental data: zigzag persistence of evolutionary runs",
+  "creators": [
+    {
+      "name": "Ferreira, Junio Cesar"
+    }
+  ],
+  "description": "<p>Experimental data of ESPHEA (Exploratory Study of Persistent Homology in Evolutionary Algorithms): population snapshots of multi-objective evolutionary runs (NSGA-II, NSGA-III, SMS-EMOA and SPEA2 on ZDT, DTLZ and variants with a prescribed hole in the front), per-generation quality indicators, zigzag-persistence analyses, and the scripts and aggregated results behind the companion papers.</p><p>Every generation stores the parent pool and the offspring, including the discarded offspring, with survival, rank and parentage, so the zigzag of populations and selections can be recomputed. The files are archives that restore the platform's <code>data/</code> directory and database; <code>README.md</code> describes the layout and how to restore it.</p>",
+  "access_right": "open",
+  "license": "cc-by-4.0",
+  "language": "eng",
+  "version": "1.0.0",
+  "keywords": [
+    "persistent homology",
+    "zigzag persistence",
+    "topological data analysis",
+    "evolutionary algorithms",
+    "multi-objective optimization",
+    "population dynamics"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/JunioCesarFerreira/esphea",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    }
+  ]
+}
