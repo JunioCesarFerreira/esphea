@@ -8,7 +8,7 @@ NODE := docker run --rm -u $(HOST_USER) -e HOME=/tmp -e npm_config_cache=/tmp/.n
 
 .PHONY: help up down logs ps backend-image backend-check backend-validate backend-format \
         frontend-install frontend-check frontend-format openapi check \
-        zenodo-bundle zenodo-upload
+        zenodo-stage zenodo-bundle zenodo-upload
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -51,6 +51,9 @@ openapi: backend-image ## Regenerate frontend/openapi.json and the TypeScript AP
 	$(NODE) npm run gen:api
 
 check: backend-check frontend-check ## Run every fast check
+
+zenodo-stage: ## Merge a platform backup with the live platform for the bundle (ARGS=--backup DIR, or --clean)
+	python3 tools/zenodo/stage_platform.py $(ARGS)
 
 zenodo-bundle: ## Pack data/ and the database for Zenodo into dist/zenodo (ARGS=--dry-run to preview)
 	python3 tools/zenodo/build_bundle.py $(ARGS)

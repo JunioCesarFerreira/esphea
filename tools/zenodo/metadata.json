@@ -6,7 +6,7 @@
       "name": "Ferreira, Junio Cesar"
     }
   ],
-  "description": "<p>Experimental data of ESPHEA (Exploratory Study of Persistent Homology in Evolutionary Algorithms): population snapshots of multi-objective evolutionary runs (NSGA-II, NSGA-III, SMS-EMOA and SPEA2 on ZDT, DTLZ and variants with a prescribed hole in the front), per-generation quality indicators, zigzag-persistence analyses, and the scripts and aggregated results behind the companion papers.</p><p>Every generation stores the parent pool and the offspring, including the discarded offspring, with survival, rank and parentage, so the zigzag of populations and selections can be recomputed. The files are archives that restore the platform's <code>data/</code> directory and database; <code>README.md</code> describes the layout and how to restore it.</p>",
+  "description": "<p>Experimental data of ESPHEA (Exploratory Study of Persistent Homology in Evolutionary Algorithms): population snapshots of multi-objective evolutionary runs (NSGA-II, NSGA-III, SMS-EMOA and SPEA2 on ZDT, DTLZ and fronts with a prescribed number of pieces and holes), per-generation quality indicators, and zigzag-persistence analyses: the selection zigzag through the candidate sets, the union zigzag through consecutive populations, and the comparison morphism between them, whose kernel and cokernel count the groups and loops that offspring discarded by selection join, fill or create. The scripts, aggregated results and figures behind the companion papers are included.</p><p>The runs come from four campaigns: two exploratory campaigns run through the platform, a held-out campaign whose predictions were written before it ran, and the pilot and development stages of a campaign under a written protocol with common variation operators for all algorithms (its protocol and manifest are included; its reserved instances will be added in a later version).</p><p>Every generation stores the parent pool and the offspring, including the discarded offspring, with survival, rank and parentage, so every zigzag can be recomputed. The files are archives that restore the platform's <code>data/</code> directory and database; <code>README.md</code> describes the layout and how to restore it.</p>",
   "access_right": "open",
   "license": "cc-by-4.0",
   "language": "eng",
@@ -17,7 +17,9 @@
     "topological data analysis",
     "evolutionary algorithms",
     "multi-objective optimization",
-    "population dynamics"
+    "population dynamics",
+    "comparison morphism",
+    "null models"
   ],
   "related_identifiers": [
     {
