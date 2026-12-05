@@ -472,13 +472,16 @@ and backward arrows only remove them (discarded individuals), so every event has
 
 The barcode is computed with [zzrips](../backend/zzrips/README.md), the platform's streaming
 zigzag library (C++ with Python bindings). It holds only the complex of the current step, so
-memory follows the largest `VR(R_t)` instead of the whole sequence: on a DTLZ2 run with five
-objectives (42 612 individuals over 200 generations, H₁ at 4 × the reference spacing, 18.8 M
-simplices) it needs 35 MB and 12 s where Dionysus' fast zigzag, used before, needed 13.5 GB and
-148 s; with ten objectives (NSGA-III, 108 116 individuals, H₁ at 1.4 × the spacing) 56 MB and
-100 s against 2.6 GB and 906 s. Its bars are checked against Dionysus (the oracle of its tests)
-and are identical on the stored runs of the study (184 run–scale–complex cases, 28 × faster in
-total). Tests also check, on random sequences, that the number of bars alive
+memory follows the largest `VR(R_t)` instead of the whole sequence. Its comparison with
+Dionysus, FastZigzag and GUDHI is described in the
+[zzrips benchmark README](../backend/zzrips/benchmarks/compare/README.md). It covers DTLZ2 runs
+with 3, 5 and 10 objectives, with the same simplices for every engine and identical barcodes.
+* **Dionysus' fast zigzag**, used before zzrips: zzrips is 3 to 8 times faster and uses 7 to
+  18 times less memory.
+* **10 objectives:** at the larger scales only zzrips finishes within 30 minutes and 24 GB.
+
+The bars of zzrips are checked against Dionysus, the oracle of its tests. They are identical on
+the stored runs of the study, in 184 run–scale–complex cases. Tests also check, on random sequences, that the number of bars alive
 at every step equals the Betti numbers computed independently by Ripser, and the API reports
 identities such as `β(R_t) = β(P_{t-1}) + births_var(t) − deaths_var(t)`.
 

@@ -180,7 +180,10 @@ reduces its boundary matrix. Its memory grows with $M$, the number of simplices 
 run. For a run of hundreds of generations at a useful scale, $M$ reaches tens of millions while
 each step holds a few hundred thousand simplices. zzrips instead follows the approach of
 Carlsson, de Silva and Morozov (2009): it walks the zigzag once, holding only the current complex
-and a basis adapted to it. Two properties of the input make that fast:
+and a basis adapted to it. Maria and Oudot's streaming algorithm (in GUDHI) also holds only the
+current complex. But it treats a removal as a sequence of transpositions that moves the cell to
+the end of the filtration, and on Rips zigzags of evolutionary runs it spends most of its time
+there. Two properties of the input make the walk of zzrips fast:
 
 1. **Removals are known in advance.** Every simplex arrives with its last step. The engine
    orders simplices by how soon they leave, so the simplex removed next is always the *largest*
@@ -737,8 +740,12 @@ basis of $C_p$), the store ($O(q)$ words per simplex), the hash maps and the bar
 $$\text{memory} = O\Bigl(S\,q + \sum_{\text{columns}} |\text{column}| + B\Bigr) \subseteq O(S\lambda + B),$$
 
 independent of $M$ and of the number of steps, except for the bars. A batch algorithm holds the
-whole filtration of $\approx 2M$ simplices and its reduced matrix, $\Omega(M)$ at least. On the
-DTLZ2 run of the README, $M = 18.8$ M and the engine needed 35 MB, against 13.5 GB for Dionysus.
+whole filtration of $\approx 2M$ simplices and its reduced matrix, $\Omega(M)$ at least. The
+largest benchmark case that Dionysus completes is an NSGA-III run with 10 objectives: H₂ with
+the union complex, $M = 8.0$ M. There the engine needed 528 MiB, against 3.8 GiB for
+Dionysus' fast zigzag. FastZigzag's reference implementation, the other batch engine, did not
+finish within 30 minutes. See the
+[benchmark README](../backend/zzrips/benchmarks/compare/README.md).
 
 ### 8.3 The Rips stream
 
@@ -825,6 +832,8 @@ cases of the stored study runs.
   *SoCG* 2009. (The right-filtration algorithm, §3.3.)
 * T. K. Dey and T. Hou. Fast computation of zigzag persistence. *ESA* 2022. (FastZigzag, the
   batch algorithm of Dionysus, §3.1.)
+* C. Maria and S. Y. Oudot. Zigzag persistence via reflections and transpositions. *SODA* 2015.
+  (The streaming algorithm of GUDHI, §3.1.)
 * T. K. Dey and C. Xin. Unfolding of zigzag modules (arXiv:2403.08110), and Y. Hiraoka,
   K. Nakashima, I. Obayashi and C. Xu, courses and tours of zigzag modules (arXiv:2310.03649):
   related constructions to the diamond of §7.2, which compute ranks and multiplicities rather

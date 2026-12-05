@@ -96,14 +96,34 @@ step to step, and with the right conditions at birth and death.
 
 ## Performance
 
-Measured on one core (the bars are identical to Dionysus' fast zigzag in every case):
+[`benchmarks/compare`](benchmarks/compare/README.md) compares zzrips with Dionysus, FastZigzag
+and GUDHI on zigzags of real DTLZ2 runs: the same simplices and order of operations for every
+engine, one core, and the barcodes checked to be identical. The runs are NSGA-II with 5
+objectives (42 612 individuals over 200 generations) and NSGA-III with 10 objectives (108 116
+individuals over 150 generations). Scales are multiples of the median nearest-neighbour distance
+in the final population. The table gives median time and peak memory above the start of the
+computation:
 
-| zigzag | simplices | zzrips | Dionysus |
-| --- | --- | --- | --- |
-| DTLZ2, 5 objectives, NSGA-II, 42 612 individuals over 200 generations; H1, union, 4 × spacing | 18.8 M | 11.7 s, 35 MB | 148 s, 13.5 GB |
-| same run; H1, all candidates, 2 × spacing | 4.7 M | 2.2 s, 22 MB | 33 s, 3.6 GB |
-| same run; H2, union, 2 × spacing | 3.5 M | 1.8 s, 31 MB | 28 s, 2.8 GB |
-| DTLZ2, 10 objectives, NSGA-III, 108 116 individuals over 150 generations; H1, union, 1.4 × spacing | 3.6 M | 100 s, 56 MB | 906 s, 2.6 GB |
+| zigzag | simplices | zzrips | Dionysus | FastZigzag | GUDHI | zzrips from the points |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5 objectives; H1, all candidates, 3 × spacing | 4.8 M | 3.7 s, 144 MiB | 17.9 s, 1 994 MiB | 147 s, 1 097 MiB | 281 s, 192 MiB | 2.3 s, 4.6 MiB |
+| 5 objectives; H2, union, 2 × spacing | 0.85 M | 1.0 s, 27 MiB | 3.0 s, 350 MiB | 3.0 s, 209 MiB | 13.5 s, 24 MiB | 0.46 s, 2.5 MiB |
+| 10 objectives; H1, all candidates, 1 × spacing | 3.9 M | 2.8 s, 127 MiB | 23.3 s, 1 663 MiB | > 30 min | > 30 min | 6.1 s, 47 MiB |
+| 10 objectives; H2, union, 1 × spacing | 8.0 M | 11.5 s, 528 MiB | 36.4 s, 3 768 MiB | > 30 min | > 30 min | 4.3 s, 235 MiB |
+| 10 objectives; H1, all candidates, 1.5 × spacing | 43.7 M | 115 s, 1 322 MiB | > 24 GB | > 30 min | > 30 min | 61 s, 216 MiB |
+
+**Same simplices:**
+
+* **Dionysus:** zzrips is 3 to 8 times faster than Dionysus' fast zigzag and uses 7 to 18 times
+  less memory.
+* **GUDHI** (Maria and Oudot's streaming algorithm) needs memory of the same order as zzrips. Its
+  removals move each cell to the end of the filtration by transpositions, so it falls behind as
+  the complexes grow: up to 76 times slower with 5 objectives.
+* **FastZigzag** wins only on the smallest zigzags.
+
+**From the points:** the Rips stream needs no simplex list. Enumerating that list beforehand
+takes more than 24 GB at the larger scales with 10 objectives. The exact shortcuts usually make
+the Rips stream faster still.
 
 Dense scales with H2 are the hardest case: on an NSGA-III run with five objectives (population
 1 820, 220 220 individuals over 120 generations, every candidate in the middle complexes, up to 2.8 M
